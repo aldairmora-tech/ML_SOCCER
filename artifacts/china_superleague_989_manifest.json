@@ -1,0 +1,100 @@
+{
+  "league_id": 989,
+  "league_name": "Super League (China)",
+  "data_window": {
+    "min_season": "2018",
+    "excluded_seasons": [
+      "2026"
+    ],
+    "n_fixtures": 1833
+  },
+  "markets": {
+    "goals": {
+      "model": "team_poisson",
+      "config": {
+        "half_life_days": 180.0,
+        "min_matches": 10.0
+      }
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "own_shots_on_target_for_rate",
+        "own_shots_on_target_against_rate"
+      ],
+      "corners_form_half_life_days": 120.0,
+      "extra_feature": "shots_on_target",
+      "trailing_reaction": false,
+      "alpha": 0.03321025657367858,
+      "artifact": "china_superleague_989_corners_model.txt",
+      "meta": "china_superleague_989_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "xi_continuity",
+        "xi_delta",
+        "xi_effective_sample",
+        "xi_n_valid",
+        "xi_attenuation",
+        "xi_usual_absent_weight",
+        "xi_new_starters_count",
+        "xi_available"
+      ],
+      "cards_form_half_life_days": 60.0,
+      "extra_feature": "xi",
+      "trailing_reaction": false,
+      "alpha": 0.0,
+      "artifact": "china_superleague_989_cards_model.txt",
+      "meta": "china_superleague_989_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "team_poisson",
+      "log_loss": 0.5038185274,
+      "1x2_log_loss": 0.9976621644,
+      "ece": 0.0128691602
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.5827553722,
+      "auc": 0.763487753,
+      "ece": 0.0405492912
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.4991,
+      "auc": 0.835,
+      "ece": 0.0156
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "league_id": 743,
+  "league_name": "Liga MX (Mexico)",
+  "data_window": {
+    "min_season": "2016/2017",
+    "excluded_seasons": [],
+    "n_fixtures": 3374
+  },
+  "markets": {
+    "goals": {
+      "model": "dixon_coles",
+      "config": {
+        "xi": 0.0001,
+        "home_advantage": 0.32
+      },
+      "artifact": "ligamx_743_dixon_coles.json"
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "own_corners_trailing_rate",
+        "own_corners_leading_rate"
+      ],
+      "corners_form_half_life_days": 45.0,
+      "trailing_reaction": true,
+      "alpha": 0.04768159232750854,
+      "artifact": "ligamx_743_corners_model.txt",
+      "meta": "ligamx_743_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home"
+      ],
+      "cards_form_half_life_days": 20.0,
+      "trailing_reaction": false,
+      "alpha": 0.0,
+      "artifact": "ligamx_743_cards_model.txt",
+      "meta": "ligamx_743_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "dixon_coles",
+      "1x2_log_loss": 1.0305,
+      "totals_log_loss": 0.4921,
+      "ece": 0.0196
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.569,
+      "auc": 0.776,
+      "ece": 0.0224
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.5058,
+      "auc": 0.833,
+      "ece": 0.0195
+    }
+  }
+}

@@ -1,0 +1,275 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║                     🚀 EXPERIMENTO_ALDAIR - QUICKSTART 🚀                  ║
+║                                                                            ║
+║              Paquete completo para entrenar modelos de sports ML           ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+
+ARCHIVOS CREADOS EN: D:\ia-sportmonks\
+────────────────────────────────────────
+
+1. EXPERIMENTO_ALDAIR_setup.py
+   └─ Script que copia TODO a tu nuevo proyecto
+
+2. EXPERIMENTO_ALDAIR_README.md
+   └─ Documentación completa con tablas SQL, features, modelos
+
+3. EXPERIMENTO_ALDAIR_MANIFEST.json
+   └─ Lista detallada de todos los archivos y directorios
+
+4. EXPERIMENTO_ALDAIR_QUICKSTART.txt
+   └─ Este archivo (referencia rápida)
+
+
+¿QUÉ SE VA A COPIAR?
+─────────────────────────────────────
+
+DATA:
+  ├─ data/football.duckdb (~4 GB) ................. Base de datos principal
+  ├─ data/raw/ (~26,817 archivos) ................. Datos JSON comprimidos
+  └─ data/processed/ .............................. Datos ya procesados
+
+CÓDIGO:
+  ├─ features/ .................................. Builders de características
+  ├─ models/ .................................... Implementaciones de modelos
+  ├─ ingest/ .................................... Código de ingesta
+  ├─ scripts/ ................................... Scripts de entrenamiento
+  └─ tests/ ..................................... Tests unitarios
+
+MODELOS ENTRENADOS:
+  └─ artifacts/ ................................. Goles, córners, tarjetas
+
+CONFIGURACIÓN:
+  ├─ requirements.txt ............................ Dependencias
+  ├─ .env.example ............................... Variables de entorno
+  └─ pyproject.toml ............................. Configuración del proyecto
+
+TOTAL: ~4.5 GB
+
+
+CÓMO USAR
+─────────────────────────────────────
+
+PASO 1: Copiar estructura
+───────────────────────────
+    python EXPERIMENTO_ALDAIR_setup.py C:\Users\DELL\mi_nuevo_proyecto
+
+
+PASO 2: Configurar ambiente
+────────────────────────────
+    cd mi_nuevo_proyecto
+    python -m venv .venv
+    .venv\Scripts\activate
+
+
+PASO 3: Instalar dependencias
+──────────────────────────────
+    pip install -r requirements.txt
+
+
+PASO 4: Configurar credentials
+───────────────────────────────
+    copy .env.example .env
+    # Edita .env y agrega tu SPORTMONKS_API_TOKEN
+
+
+PASO 5: ENTRENAR MODELOS
+────────────────────────
+    python scripts/train_final_models.py
+
+    → Entrena: Goles, Córners, Tarjetas
+    → Guarda artifacts en: artifacts/
+    → Tiempo: ~10 minutos
+
+
+PASO 6: Hacer predicciones
+──────────────────────────
+    python scripts/predict.py
+
+
+COMANDOS ÚTILES
+─────────────────────────────────────
+
+# Entrenar solo tarjetas (más rápido)
+python scripts/train_final_models.py --cards-only
+
+# Ver qué ligas se entrenan
+python scripts/league_config.py
+
+# Consultar base de datos
+python -c "import duckdb; db = duckdb.connect('data/football.duckdb'); print(db.sql('SELECT * FROM leagues').pl())"
+
+
+MODELOS DISPONIBLES
+─────────────────────────────────────
+
+1. GOLES (Goals)
+   ├─ Base: Dixon-Coles (Poisson bivariado)
+   ├─ Mejora: LightGBM en residuales
+   ├─ Ligas: 7 principales
+   └─ Tiempo: 2-3 min
+
+2. CÓRNERS (Corners)
+   ├─ Tipo: LightGBM + Negative Binomial
+   ├─ Ligas: 7 principales
+   └─ Tiempo: 1-2 min
+
+3. TARJETAS (Cards)
+   ├─ Tipo: LightGBM + Negative Binomial
+   ├─ Ligas: 32 en total
+   └─ Tiempo: 3-5 min
+
+
+FEATURES PRINCIPALES
+─────────────────────────────────────
+
+CONTEXTO:
+  • is_home, is_second_leg, neutral_venue
+  • rest_days, matches_last_14d, league_position
+
+ELO:
+  • own_elo, opp_elo, elo_diff
+
+FORMA (últimos 5 partidos):
+  • goals_for/against_rate, rolling5
+  • corners_for/against_rate, rolling5
+  • cards_for/against_rate, rolling5
+
+CABEZA A CABEZA:
+  • h2h_goals_for_rate, h2h_effective_sample
+
+XI (ALINEACIONES):
+  • xi_xi_match, xi_turnover
+
+ÁRBITRO:
+  • referee_card_rate, referee_effective_sample
+
+STATS NUEVAS (tarjetas):
+  • shots_off_target, saves, offsides, shots_blocked
+
+
+ESTRUCTURA DE LA BD (DuckDB)
+─────────────────────────────────────
+
+TABLAS PRINCIPALES:
+
+leagues
+  ├─ league_id, name, country, sub_type
+
+seasons
+  ├─ season_id, league_id, name, starting_at, ending_at
+
+teams
+  ├─ team_id, name, venue_id
+
+fixtures
+  ├─ fixture_id, league_id, season_id, starting_at
+  ├─ home_team_id, away_team_id, home_goals, away_goals
+  ├─ state_short_name, referee_id, venue_id
+
+fixture_statistics
+  ├─ fixture_id, type_id, location, value
+
+events
+  ├─ event_id, fixture_id, type_id, minute, participant_id
+
+lineups
+  ├─ lineup_id, fixture_id, team_id, player_id, position
+
+
+PERSONALIZACIÓN
+─────────────────────────────────────
+
+CAMBIAR LIGAS:
+    Edita: scripts/league_config.py
+    • V1_LEAGUE_IDS (goles/córners)
+    • CARDS_TRAIN_LEAGUE_IDS (tarjetas)
+
+NUEVOS HIPERPARÁMETROS:
+    Edita: scripts/train_final_models.py
+    DC_CONFIG = DixonColesConfig(xi=..., home_advantage=...)
+
+AGREGAR FEATURES:
+    1. Crea: features/build_mi_feature.py
+    2. Agrégalo a: CARDS_FEATURE_NAMES en train_final_models.py
+    3. Entrena: python scripts/train_final_models.py
+
+
+TROUBLESHOOTING
+─────────────────────────────────────
+
+❌ "Module not found"
+   → pip install -r requirements.txt
+
+❌ "DuckDB file not found"
+   → Verifica que data/football.duckdb existe (~4 GB)
+
+❌ "SPORTMONKS_API_TOKEN no definido"
+   → cp .env.example .env
+   → Edita .env con tu token
+
+❌ "LightGBM compilation error"
+   → pip install --upgrade lightgbm
+
+
+DOCUMENTACIÓN COMPLETA
+─────────────────────────────────────
+
+Lee estos archivos para más detalles:
+
+✓ EXPERIMENTO_ALDAIR_README.md
+  └─ Documentación detallada con ejemplos SQL
+
+✓ EXPERIMENTO_ALDAIR_MANIFEST.json
+  └─ Estructura completa en JSON
+
+✓ Reportes en proyecto original:
+  ├─ reports/18_fase4_validation_goals.md
+  ├─ reports/19_fase4_validation_corners.md
+  ├─ reports/20_fase4_validation_cards.md
+  └─ reports/42_cards_new_stats_extension.md
+
+
+TIPS PARA EXPERIMENTACIÓN
+─────────────────────────────────────
+
+✓ Mantén registro de cambios (git es tu amigo)
+✓ Usa walk-forward: entrena hasta T, predice T+1
+✓ Compara métricas: log_loss, ECE, calibración
+✓ No overfits: más features ≠ mejor modelo
+✓ Valida en múltiples ligas
+✓ Documenta TODO en reportes
+
+
+PRÓXIMOS PASOS
+─────────────────────────────────────
+
+1. Copia la estructura
+2. Entrena el modelo base
+3. Revisa los artifacts
+4. Experimenta con:
+   • Nuevas features
+   • Diferentes hiperparámetros
+   • Más/menos ligas
+   • Diferentes cutoffs temporales
+5. Documenta resultados
+
+
+SOPORTE
+─────────────────────────────────────
+
+Este paquete incluye:
+  ✓ 3 modelos completamente funcionales
+  ✓ Features pre-construidas y validadas
+  ✓ Base de datos lista para usar
+  ✓ Scripts de entrenamiento y predicción
+  ✓ ~4.5 GB de datos históricos
+
+¡Listo para empezar a experimentar! 🚀
+
+
+═══════════════════════════════════════════════════════════════════════════════
+                          ¡ÉXITO CON TU EXPERIMENTO! 🎯
+═══════════════════════════════════════════════════════════════════════════════

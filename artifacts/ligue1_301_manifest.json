@@ -1,0 +1,91 @@
+{
+  "league_id": 301,
+  "league_name": "Ligue 1 (Francia)",
+  "data_window": {
+    "min_season": "2009/2010",
+    "excluded_seasons": [],
+    "n_fixtures": 6135
+  },
+  "markets": {
+    "goals": {
+      "model": "dixon_coles",
+      "config": {
+        "xi": 0.001,
+        "home_advantage": 0.32
+      },
+      "artifact": "ligue1_301_dixon_coles.json"
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "own_successful_passes_for_rate",
+        "own_successful_passes_against_rate"
+      ],
+      "corners_form_half_life_days": 90.0,
+      "extra_feature": "successful_passes",
+      "alpha": 0.05849530865183285,
+      "artifact": "ligue1_301_corners_model.txt",
+      "meta": "ligue1_301_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "own_cards_trailing_rate",
+        "own_cards_leading_rate"
+      ],
+      "cards_form_half_life_days": 60.0,
+      "trailing_reaction": true,
+      "alpha": 0.0,
+      "artifact": "ligue1_301_cards_model.txt",
+      "meta": "ligue1_301_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "dixon_coles",
+      "1x2_log_loss": 1.0201,
+      "totals_log_loss": 0.4914,
+      "ece": 0.028
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.5753,
+      "auc": 0.769,
+      "ece": 0.025
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.4735,
+      "auc": 0.852,
+      "ece": 0.0057
+    }
+  }
+}

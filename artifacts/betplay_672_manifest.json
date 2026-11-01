@@ -1,0 +1,90 @@
+{
+  "league_id": 672,
+  "league_name": "Liga BetPlay (Colombia)",
+  "data_window": {
+    "min_season": "2018",
+    "excluded_seasons": [],
+    "n_fixtures": 3282
+  },
+  "markets": {
+    "goals": {
+      "model": "dixon_coles",
+      "config": {
+        "xi": 0.0005,
+        "home_advantage": 0.15
+      },
+      "artifact": "betplay_672_dixon_coles.json"
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "own_shots_on_target_for_rate",
+        "own_shots_on_target_against_rate"
+      ],
+      "corners_form_half_life_days": 60.0,
+      "extra_feature": "shots_on_target",
+      "trailing_reaction": false,
+      "alpha": 0.057186702629812194,
+      "artifact": "betplay_672_corners_model.txt",
+      "meta": "betplay_672_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home"
+      ],
+      "cards_form_half_life_days": 120.0,
+      "trailing_reaction": false,
+      "alpha": 0.0,
+      "artifact": "betplay_672_cards_model.txt",
+      "meta": "betplay_672_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "dixon_coles",
+      "log_loss": 0.466008172,
+      "1x2_log_loss": 1.047112751,
+      "ece": 0.0103977034
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.5631840945,
+      "auc": 0.7742803846,
+      "ece": 0.0191208236
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.4930020273,
+      "auc": 0.8272852586,
+      "ece": 0.0154343938
+    }
+  }
+}

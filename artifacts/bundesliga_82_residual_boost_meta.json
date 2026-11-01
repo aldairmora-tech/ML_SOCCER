@@ -1,0 +1,22 @@
+{
+  "feature_names": [
+    "elo_diff",
+    "opp_elo",
+    "rest_days",
+    "matches_last_14d",
+    "league_position",
+    "is_first_match_of_season",
+    "referee_card_rate",
+    "referee_effective_sample",
+    "h2h_goals_for_rate",
+    "h2h_effective_sample",
+    "is_home",
+    "own_sot_for_rate",
+    "own_sot_against_rate",
+    "own_sot_rolling5",
+    "own_goals_for_rate",
+    "own_goals_against_rate",
+    "opp_goals_for_rate",
+    "opp_goals_against_rate"
+  ]
+}

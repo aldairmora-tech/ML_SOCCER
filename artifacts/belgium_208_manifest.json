@@ -1,0 +1,90 @@
+{
+  "league_id": 208,
+  "league_name": "Pro League (Belgica)",
+  "data_window": {
+    "min_season": "2017/2018",
+    "excluded_seasons": [],
+    "n_fixtures": 2694
+  },
+  "markets": {
+    "goals": {
+      "model": "team_poisson",
+      "config": {
+        "half_life_days": 180.0,
+        "min_matches": 10.0
+      }
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home"
+      ],
+      "corners_form_half_life_days": 60.0,
+      "trailing_reaction": false,
+      "alpha": 0.0300311499389018,
+      "artifact": "belgium_208_corners_model.txt",
+      "meta": "belgium_208_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "own_saves_for_rate",
+        "own_saves_against_rate",
+        "own_saves_rolling5"
+      ],
+      "cards_form_half_life_days": 60.0,
+      "extra_feature": "saves",
+      "trailing_reaction": false,
+      "alpha": 0.0,
+      "artifact": "belgium_208_cards_model.txt",
+      "meta": "belgium_208_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "team_poisson",
+      "log_loss": 0.4881729414,
+      "1x2_log_loss": 1.0282098725,
+      "ece": 0.0059920724
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.56670762,
+      "auc": 0.7815820491,
+      "ece": 0.0238273509
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.4917121219,
+      "auc": 0.8408176006,
+      "ece": 0.0106229924
+    }
+  }
+}

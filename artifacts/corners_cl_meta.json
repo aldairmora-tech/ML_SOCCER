@@ -1,0 +1,41 @@
+{
+  "feature_names": [
+    "own_corners_for_rate",
+    "own_corners_against_rate",
+    "own_corners_rolling5",
+    "opp_corners_against_rate",
+    "opp_corners_for_rate",
+    "own_shots_for_rate",
+    "own_corners_per_shot",
+    "own_elo",
+    "opp_elo",
+    "own_rest_days",
+    "own_matches_last_14d",
+    "own_league_position",
+    "is_home"
+  ],
+  "alpha_by_league": {
+    "779": 0.08109855238795893,
+    "82": 0.06713816834604644,
+    "8": 0.07462772540412649,
+    "9": 0.07153501249695754,
+    "968": 0.06429809544114175,
+    "672": 0.08716730122791931,
+    "636": 0.07693775883776198,
+    "2": 0.10230594131599154
+  },
+  "global_alpha": 0.07631864340104805,
+  "training_league_ids": [
+    8,
+    9,
+    636,
+    672,
+    968,
+    82,
+    779,
+    2
+  ],
+  "cl_cutoff_year": 2018,
+  "serving_enabled": true,
+  "source_report": "reports/54-55"
+}

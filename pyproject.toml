@@ -1,0 +1,33 @@
+[project]
+name = "ia-sportmonks"
+version = "0.1.0"
+description = "Sistema de prediccion de futbol sobre SportMonks Football API v3"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "pandas>=2.2",
+    "polars>=1.5",
+    "duckdb>=1.0",
+    "pydantic>=2.7",
+    "scipy>=1.13",
+    "statsmodels>=0.14",
+    "lightgbm>=4.3",
+    "scikit-learn>=1.5",
+    "matplotlib>=3.9",
+    "python-dotenv>=1.0",
+    "tenacity>=8.5",
+    "pyarrow>=17.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "respx>=0.21",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

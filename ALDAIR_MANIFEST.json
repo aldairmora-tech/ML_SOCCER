@@ -1,0 +1,213 @@
+{
+  "nombre": "EXPERIMENTO_ALDAIR",
+  "descripcion": "Paquete completo para entrenar modelos de predicción deportiva",
+  "version": "1.0",
+  "fecha_creacion": "2026-10-22",
+  "tamaño_total_aproximado": "4.5 GB",
+  "estructura": {
+    "data": {
+      "descripcion": "Base de datos y datos crudos",
+      "contenido": {
+        "football.duckdb": {
+          "tipo": "base de datos",
+          "tamaño": "~4 GB",
+          "descripcion": "DuckDB con todas las tablas: fixtures, teams, leagues, events, lineups, statistics, etc.",
+          "uso": "Lectura para entrenamiento y predicción"
+        },
+        "raw/": {
+          "tipo": "directorio",
+          "archivos": "~26,817 JSON comprimidos",
+          "descripcion": "Datos crudos del API de SportMonks",
+          "subdirectorios": [
+            "core_types/",
+            "core_states/",
+            "football_fixtures/",
+            "football_fixtures_XXXXX/ (por ID de fixture)"
+          ]
+        },
+        "processed/": {
+          "tipo": "directorio",
+          "descripcion": "Datos procesados y checkpoints",
+          "archivos": [
+            "types.parquet - Información de tipos de eventos",
+            "entitlements.json - Permisos del API",
+            "phase1_coverage_checkpoint.json",
+            "phase2_ingest_checkpoint.json",
+            "fixture_samples/ - Muestras de fixtures"
+          ]
+        }
+      }
+    },
+    "features": {
+      "descripcion": "Builders de características para modelos",
+      "archivos_clave": [
+        "build_elo_features.py - ELO ratings",
+        "build_form_features.py - Forma/historial reciente",
+        "build_lineup_features.py - XI/alineaciones",
+        "build_h2h_features.py - Estadísticas cabeza a cabeza",
+        "build_referee_features.py - Estadísticas de árbitros",
+        "build_context_features.py - Contexto del partido",
+        "cards_target.py - Target variable para tarjetas",
+        "corners_target.py - Target variable para córners",
+        "goals_target.py - Target variable para goles",
+        "team_match_stats.py - Estadísticas de equipo",
+        "new_stats.py - Stats nuevos (SOT, saves, offsides, etc)"
+      ]
+    },
+    "models": {
+      "descripcion": "Implementaciones de modelos",
+      "archivos": [
+        "dixon_coles.py - Modelo Poisson bivariado",
+        "residual_boost.py - LightGBM para residuales",
+        "count_model.py - Modelo de conteos",
+        "count_dispersion.py - Estimación de dispersión"
+      ]
+    },
+    "artifacts": {
+      "descripcion": "Modelos ya entrenados",
+      "archivos": [
+        "dixon_coles_params.json - Parámetros attack/defense/rho por liga",
+        "residual_boost_model.txt - LightGBM booster (formato nativo)",
+        "residual_boost_meta.json - Feature names y metadata",
+        "corners_model.txt - LightGBM booster",
+        "corners_meta.json - Features y alpha (dispersión) por liga",
+        "cards_model.txt - LightGBM booster",
+        "cards_meta.json - Features y alpha por liga",
+        "manifest.json - Fecha, rango de datos, ligas, versión"
+      ]
+    },
+    "scripts": {
+      "descripcion": "Scripts principales de entrenamiento y predicción",
+      "archivos_clave": [
+        "train_final_models.py - PRINCIPAL: entrena goles/córners/tarjetas",
+        "predict.py - Hacer predicciones usando artifacts",
+        "league_config.py - Configuración de ligas, cutoffs, mercados",
+        "generate_picks.py - Generar picks del día"
+      ]
+    },
+    "ingest": {
+      "descripcion": "Código para ingesta de datos del API",
+      "archivos": [
+        "db.py - Esquema y operaciones de base de datos",
+        "config.py - Configuración del API",
+        "http_client.py - Cliente HTTP",
+        "cache.py - Sistema de caché",
+        "normalize.py - Normalización de datos",
+        "checkpoint.py - Checkpoints de ingest"
+      ]
+    },
+    "tests": {
+      "descripcion": "Tests unitarios y de integración",
+      "tipos": [
+        "Validación de features",
+        "Validación de targets",
+        "Smoke tests de scripts"
+      ]
+    },
+    "backtest": {
+      "descripcion": "Código de backtesting walk-forward",
+      "uso": "Validación honesta de modelos"
+    },
+    "archivos_raiz": {
+      "requirements.txt": "Dependencias Python (duckdb, lightgbm, scipy, numpy, pandas, etc)",
+      ".env.example": "Template de variables de entorno",
+      "pyproject.toml": "Configuración del proyecto",
+      ".gitignore": "Archivos ignorados por git"
+    }
+  },
+  "modelos": {
+    "goles": {
+      "nombre": "Goals Model",
+      "base": "Dixon-Coles (Poisson bivariado)",
+      "mejora": "LightGBM en residuales",
+      "features": [
+        "elo_diff",
+        "opp_elo",
+        "rest_days",
+        "matches_last_14d",
+        "league_position",
+        "referee features",
+        "h2h features",
+        "form features",
+        "is_home"
+      ],
+      "ligas": 7,
+      "configuracion": "scripts/league_config.py - V1_LEAGUE_IDS",
+      "artifacts": [
+        "dixon_coles_params.json",
+        "residual_boost_model.txt",
+        "residual_boost_meta.json"
+      ]
+    },
+    "corners": {
+      "nombre": "Corners Model",
+      "tipo": "LightGBM con dispersión Negativa Binomial",
+      "features": [
+        "own_corners_for/against_rate",
+        "opp_corners_for/against_rate",
+        "corners_rolling5",
+        "shots features",
+        "elo features",
+        "rest_days",
+        "league_position",
+        "is_home"
+      ],
+      "ligas": 7,
+      "configuracion": "scripts/league_config.py - V1_LEAGUE_IDS",
+      "artifacts": [
+        "corners_model.txt",
+        "corners_meta.json"
+      ]
+    },
+    "tarjetas": {
+      "nombre": "Cards Model",
+      "tipo": "LightGBM con dispersión Negativa Binomial",
+      "features": [
+        "own_cards_for/against_rate",
+        "opp_cards_for/against_rate",
+        "cards_rolling5",
+        "fouls features",
+        "referee_card_rate",
+        "elo features",
+        "XI features",
+        "new_stats (SOT, saves, offsides, blocked)"
+      ],
+      "ligas": 32,
+      "configuracion": "scripts/league_config.py - CARDS_TRAIN_LEAGUE_IDS + cutoffs anuales",
+      "artifacts": [
+        "cards_model.txt",
+        "cards_meta.json"
+      ]
+    }
+  },
+  "instrucciones_rapidas": [
+    "1. python EXPERIMENTO_ALDAIR_setup.py C:\\ruta\\destino",
+    "2. cd ruta/destino",
+    "3. python -m venv .venv",
+    "4. .venv\\Scripts\\activate",
+    "5. pip install -r requirements.txt",
+    "6. cp .env.example .env (y agrega SPORTMONKS_API_TOKEN)",
+    "7. python scripts/train_final_models.py"
+  ],
+  "tiempo_entrenamiento": {
+    "goles": "2-3 minutos",
+    "corners": "1-2 minutos",
+    "tarjetas": "3-5 minutos",
+    "total": "~10 minutos"
+  },
+  "dependencias_key": [
+    "duckdb",
+    "lightgbm",
+    "scipy",
+    "numpy",
+    "pandas",
+    "python-dotenv"
+  ],
+  "notas": [
+    "La BD es read-only durante entrenamiento",
+    "Los artifacts se sobrescriben al entrenar",
+    "Usa --cards-only para entrenar solo tarjetas",
+    "Las métricas de validación están en reports/ del proyecto original",
+    "Para agregar datos nuevos, usa scripts/ingest"
+  ]
+}

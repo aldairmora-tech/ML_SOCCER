@@ -1,0 +1,22 @@
+{
+  "feature_names": [
+    "own_cards_for_rate",
+    "own_cards_against_rate",
+    "own_cards_rolling5",
+    "opp_cards_against_rate",
+    "opp_cards_for_rate",
+    "own_fouls_for_rate",
+    "own_cards_per_foul",
+    "referee_card_rate",
+    "referee_effective_sample",
+    "own_elo",
+    "opp_elo",
+    "own_rest_days",
+    "own_matches_last_14d",
+    "own_league_position",
+    "is_home",
+    "own_cards_trailing_rate",
+    "own_cards_leading_rate"
+  ],
+  "alpha": 0.0
+}

@@ -1,0 +1,88 @@
+{
+  "league_id": 8,
+  "league_name": "Premier League (Inglaterra)",
+  "data_window": {
+    "min_season": "2009/2010",
+    "excluded_seasons": [],
+    "n_fixtures": 6460
+  },
+  "markets": {
+    "goals": {
+      "model": "dixon_coles",
+      "config": {
+        "xi": 0.0003,
+        "home_advantage": 0.27
+      },
+      "residual_boost": false,
+      "artifact": "premier_league_8_dixon_coles.json"
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home"
+      ],
+      "corners_form_half_life_days": 120.0,
+      "trailing_reaction": false,
+      "alpha": 0.05413613536447115,
+      "artifact": "premier_league_8_corners_model.txt",
+      "meta": "premier_league_8_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home"
+      ],
+      "cards_form_half_life_days": 45.0,
+      "trailing_reaction": false,
+      "alpha": 0.0,
+      "artifact": "premier_league_8_cards_model.txt",
+      "meta": "premier_league_8_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "dixon_coles",
+      "1x2_log_loss": 1.0028,
+      "totals_log_loss": 0.4932,
+      "ece": 0.0131
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.562,
+      "auc": 0.7843,
+      "ece": 0.0211
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.4773,
+      "auc": 0.845,
+      "ece": 0.0091
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "feature_names": [
+    "own_corners_for_rate",
+    "own_corners_against_rate",
+    "own_corners_rolling5",
+    "opp_corners_against_rate",
+    "opp_corners_for_rate",
+    "own_shots_for_rate",
+    "own_corners_per_shot",
+    "own_elo",
+    "opp_elo",
+    "own_rest_days",
+    "own_matches_last_14d",
+    "own_league_position",
+    "is_home"
+  ],
+  "alpha_by_league": {
+    "779": 0.08044684447958522,
+    "82": 0.06699484445367894,
+    "8": 0.07316413716133148,
+    "9": 0.07037534140316912,
+    "968": 0.06382931349020399,
+    "672": 0.08709094381077523,
+    "636": 0.0770261690134216
+  },
+  "global_alpha": 0.07430797423578407
+}

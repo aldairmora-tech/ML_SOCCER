@@ -1,0 +1,95 @@
+{
+  "league_id": 573,
+  "league_name": "Allsvenskan (Suecia)",
+  "data_window": {
+    "min_season": "2017",
+    "excluded_seasons": [],
+    "n_fixtures": 2162
+  },
+  "markets": {
+    "goals": {
+      "model": "team_poisson",
+      "config": {
+        "half_life_days": 180.0,
+        "min_matches": 10.0
+      }
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home"
+      ],
+      "corners_form_half_life_days": 120.0,
+      "trailing_reaction": false,
+      "alpha": 0.029056021143352224,
+      "artifact": "sweden_573_corners_model.txt",
+      "meta": "sweden_573_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "xi_continuity",
+        "xi_delta",
+        "xi_effective_sample",
+        "xi_n_valid",
+        "xi_attenuation",
+        "xi_usual_absent_weight",
+        "xi_new_starters_count",
+        "xi_available"
+      ],
+      "cards_form_half_life_days": 90.0,
+      "extra_feature": "xi",
+      "trailing_reaction": false,
+      "alpha": 0.0,
+      "artifact": "sweden_573_cards_model.txt",
+      "meta": "sweden_573_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "team_poisson",
+      "log_loss": 0.4853539325,
+      "1x2_log_loss": 1.025229337,
+      "ece": 0.0066871283
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.5785037019,
+      "auc": 0.772590911,
+      "ece": 0.0329369908
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.475099187,
+      "auc": 0.848172187,
+      "ece": 0.0120774788
+    }
+  }
+}

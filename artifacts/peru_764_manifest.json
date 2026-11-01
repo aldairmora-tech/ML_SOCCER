@@ -1,0 +1,93 @@
+{
+  "league_id": 764,
+  "league_name": "Primera Division (Peru)",
+  "data_window": {
+    "min_season": "2017",
+    "excluded_seasons": [],
+    "n_fixtures": 2863
+  },
+  "markets": {
+    "goals": {
+      "model": "team_poisson",
+      "config": {
+        "half_life_days": 180.0,
+        "min_matches": 10.0
+      }
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "xi_continuity",
+        "xi_delta",
+        "xi_attenuation",
+        "xi_usual_absent_weight",
+        "xi_new_starters_count"
+      ],
+      "corners_form_half_life_days": 30.0,
+      "trailing_reaction": false,
+      "alpha": 0.1257939615423909,
+      "artifact": "peru_764_corners_model.txt",
+      "meta": "peru_764_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "own_cards_trailing_rate",
+        "own_cards_leading_rate"
+      ],
+      "cards_form_half_life_days": 60.0,
+      "trailing_reaction": true,
+      "alpha": 0.0,
+      "artifact": "peru_764_cards_model.txt",
+      "meta": "peru_764_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "team_poisson",
+      "log_loss": 0.485604497,
+      "1x2_log_loss": 1.0404202602,
+      "ece": 0.0054660211
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.5780351674,
+      "auc": 0.7688699061,
+      "ece": 0.0265153319
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.4934612284,
+      "auc": 0.8320966285,
+      "ece": 0.016589883
+    }
+  }
+}

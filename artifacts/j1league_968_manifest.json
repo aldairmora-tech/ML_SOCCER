@@ -1,0 +1,88 @@
+{
+  "league_id": 968,
+  "league_name": "J1 League (Japon)",
+  "data_window": {
+    "min_season": "2011",
+    "excluded_seasons": [],
+    "n_fixtures": 4819
+  },
+  "markets": {
+    "goals": {
+      "model": "team_poisson",
+      "config": {
+        "half_life_days": 180.0,
+        "min_matches": 10.0
+      }
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "own_successful_passes_for_rate",
+        "own_successful_passes_against_rate"
+      ],
+      "corners_form_half_life_days": 20.0,
+      "extra_feature": "successful_passes",
+      "alpha": 0.03611630773439306,
+      "artifact": "j1league_968_corners_model.txt",
+      "meta": "j1league_968_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home"
+      ],
+      "cards_form_half_life_days": 90.0,
+      "trailing_reaction": false,
+      "alpha": 0.0,
+      "artifact": "j1league_968_cards_model.txt",
+      "meta": "j1league_968_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "team_poisson",
+      "1x2_log_loss": 1.0524,
+      "totals_log_loss": 0.4862,
+      "ece": 0.0059
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.5735,
+      "auc": 0.773,
+      "ece": 0.0317
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.3975,
+      "auc": 0.861,
+      "ece": 0.0224
+    }
+  }
+}

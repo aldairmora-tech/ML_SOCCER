@@ -1,0 +1,95 @@
+{
+  "league_id": 384,
+  "league_name": "Serie A (Italia)",
+  "data_window": {
+    "min_season": null,
+    "excluded_seasons": [],
+    "n_fixtures": 7981
+  },
+  "markets": {
+    "goals": {
+      "model": "dixon_coles",
+      "config": {
+        "xi": 0.0003,
+        "home_advantage": 0.32
+      },
+      "residual_boost": false,
+      "artifact": "serie_a_384_dixon_coles.json"
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_corners_for_rate",
+        "own_corners_against_rate",
+        "own_corners_rolling5",
+        "opp_corners_against_rate",
+        "opp_corners_for_rate",
+        "own_shots_for_rate",
+        "own_corners_per_shot",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "xi_continuity",
+        "xi_delta",
+        "xi_attenuation",
+        "xi_usual_absent_weight",
+        "xi_new_starters_count"
+      ],
+      "corners_form_half_life_days": 90.0,
+      "trailing_reaction": false,
+      "alpha": 0.08199661302317282,
+      "artifact": "serie_a_384_corners_model.txt",
+      "meta": "serie_a_384_corners_meta.json"
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "feature_names": [
+        "own_cards_for_rate",
+        "own_cards_against_rate",
+        "own_cards_rolling5",
+        "opp_cards_against_rate",
+        "opp_cards_for_rate",
+        "own_fouls_for_rate",
+        "own_cards_per_foul",
+        "referee_card_rate",
+        "referee_effective_sample",
+        "own_elo",
+        "opp_elo",
+        "own_rest_days",
+        "own_matches_last_14d",
+        "own_league_position",
+        "is_home",
+        "own_cards_trailing_rate",
+        "own_cards_leading_rate"
+      ],
+      "cards_form_half_life_days": 60.0,
+      "trailing_reaction": true,
+      "alpha": 0.0,
+      "artifact": "serie_a_384_cards_model.txt",
+      "meta": "serie_a_384_cards_meta.json"
+    }
+  },
+  "walk_forward_reference_metrics": {
+    "goals": {
+      "model": "dixon_coles",
+      "1x2_log_loss": 1.0013,
+      "totals_log_loss": 0.4916,
+      "ece": 0.0114
+    },
+    "corners": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.5789,
+      "auc": 0.77,
+      "ece": 0.0298
+    },
+    "cards": {
+      "model": "lightgbm_nb",
+      "log_loss": 0.4774,
+      "auc": 0.852,
+      "ece": 0.0077
+    }
+  }
+}

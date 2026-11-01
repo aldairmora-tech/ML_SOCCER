@@ -1,0 +1,20 @@
+{
+  "feature_names": [
+    "own_corners_for_rate",
+    "own_corners_against_rate",
+    "own_corners_rolling5",
+    "opp_corners_against_rate",
+    "opp_corners_for_rate",
+    "own_shots_for_rate",
+    "own_corners_per_shot",
+    "own_elo",
+    "opp_elo",
+    "own_rest_days",
+    "own_matches_last_14d",
+    "own_league_position",
+    "is_home",
+    "own_corners_trailing_rate",
+    "own_corners_leading_rate"
+  ],
+  "alpha": 0.047195030302439316
+}
