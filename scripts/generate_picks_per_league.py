@@ -109,15 +109,16 @@ LEAGUE_SELECTION_OVERRIDES: dict[int, dict] = {
         "exclude_markets": {"Corners Over/Under", "1X2 (goles)"},
     },
     301: {  # Ligue 1 / Francia -- picks_log/DIAGNOSTICO_LIGUE1_301.md
-        # Corners: "Over" negativo y MUY estable en las 3 ventanas
-        # (-16.08%, -17.28%, -15.68%), confirmado con las 4 features de
-        # la Ronda 2 -- se excluye solo ese lado, "Under" se mantiene
-        # (leve negativo, mejorando). 1X2: "home" es la UNICA senal
+        # Corners: Over negativo en las 3 ventanas y Under tambien
+        # negativo (-8.09%/-3.84%/-2.31%); el scan de lineas 2026-10-28
+        # no encontro ninguna linea/combo Under positiva en las 3
+        # ventanas. Sin linea positiva validada, se excluye Corners entero.
+        # 1X2: "home" es la UNICA senal
         # positiva real y consistente encontrada en todo el proceso
         # hasta ahora (+4.06%, +3.52% en las 2 ventanas con cuota) --
         # se restringe 1X2 a servir solo ese lado, excluyendo draw
         # (se invierte violentamente) y away (negativo en ambas).
-        "exclude_corners_sides": {"over"},
+        "exclude_markets": {"Corners Over/Under"},
         "exclude_1x2_sides": {"draw", "away"},
     },
     345: {  # Besta deild / Islandia -- picks_log/DIAGNOSTICO_BESTADEILD_345.md
@@ -200,16 +201,17 @@ LEAGUE_SELECTION_OVERRIDES: dict[int, dict] = {
         "exclude_1x2_sides": {"away"},
     },
     573: {  # Allsvenskan / Suecia -- picks_log/DIAGNOSTICO_ALLSVENSKAN_573.md
-        # Corners: "Under" negativo en las 3 ventanas disjuntas (-19.22%,
-        # -3.64%, -3.88% -- magnitud variable pero sin excepcion de signo,
-        # generalizado a casi todas las lineas) -> se excluye solo ese
-        # lado; "Over" se mantiene (se invierte de signo entre ventanas).
+        # Corners: Under negativo en las 3 ventanas; Over mixto y ninguna
+        # linea/combo del baseline fue positiva en las 3. Los candidatos
+        # de busqueda multiconfiguracion dieron IC bootstrap cruzando cero
+        # y ninguno usa el modelo de produccion (HL=120, features genericas).
+        # Se excluye Corners completo por falta de lado/linea validado.
         # 1X2: "draw" negativo en las 2 ventanas con cuota (-58.29%,
         # -7.26%) -> se excluye; "home" y "away" se mantienen, ambos
         # positivos en ambas ventanas (igual que Ligue1/301 pero con 2
         # lados positivos en vez de 1). Cards sin picks EV>0 en ninguna
         # ventana -- no aplica cambio ahi.
-        "exclude_corners_sides": {"under"},
+        "exclude_markets": {"Corners Over/Under"},
         "exclude_1x2_sides": {"draw"},
     },
     600: {  # Super Lig / Turquia -- picks_log/DIAGNOSTICO_SUPERLIG_600.md
@@ -290,29 +292,31 @@ LEAGUE_SELECTION_OVERRIDES: dict[int, dict] = {
         "exclude_1x2_sides": {"away", "home"},
     },
     672: {  # BetPlay / Colombia -- picks_log/DIAGNOSTICO_BETPLAY_672.md
-        # Corners: "Over" negativo en las 3 ventanas sin excepcion
-        # (-0.41%/-6.95%/-19.37%), confirmado sin rescate con crosses
-        # (Ronda 2, empeora "Over" en vez de ayudar) -> se excluye.
-        # "Under" mixto (negativo 2/3, positivo en la mas reciente),
-        # tampoco se estabiliza -> se mantiene. 1X2: "away" y "home"
+        # Corners: Over negativo en las 3 ventanas; Under mixto
+        # (-5.64%/-5.66%/+3.16%) y ninguna linea/combo Under fue positiva
+        # en el scan de 3 ventanas. Auditoria 1xbet anual: ROI +3.68%,
+        # IC95% [-2.5,+9.9], signo mixto por temporada; no valida Under.
+        # Sin evidencia positiva estable, se excluye Corners completo.
+        # 1X2: "away" y "home"
         # ambos negativos en ambas ventanas con cuota (away -39.75%/
         # -13.04%, home -25.17%/-26.69%, n=56-478) -> se excluyen
         # ambos; "draw" inconsistente se mantiene. Cards sin cambios
         # (muestra infima, n=10).
-        "exclude_corners_sides": {"over"},
+        "exclude_markets": {"Corners Over/Under"},
         "exclude_1x2_sides": {"away", "home"},
     },
     743: {  # Liga MX / Mexico -- picks_log/DIAGNOSTICO_LIGAMX_743.md
-        # Corners: "Over" negativo en las 3 ventanas sin excepcion
-        # (-14.62%/-7.13%/-12.13%), confirmado sin rescate con
-        # SOT/crosses (Ronda 2) -> se excluye. "Under" mixto
-        # (-0.04%/-14.67%/+1.86%), tampoco se estabiliza con la Ronda 2
-        # -> se mantiene. 1X2: "draw" negativo en ambas ventanas con
+        # Corners: Over negativo en las 3 ventanas; Under mixto
+        # (-0.04%/-14.67%/+1.86%) y ninguna linea/combo Under fue positiva
+        # en el scan de 3 ventanas. Auditoria 1xbet anual: ROI +3.92%,
+        # IC95% [-2.7,+10.4], dos temporadas negativas y tres positivas;
+        # el pooled no confirma edge estable. Se excluye Corners completo.
+        # 1X2: "draw" negativo en ambas ventanas con
         # cuota (-41.89%/-21.65%) -> se excluye; "home" y "away" se
         # invierten de signo entre ventanas, sin evidencia de sesgo en
         # ningun sentido, se mantienen. Cards sin cambios (solo 1
         # ventana con odds, n=93).
-        "exclude_corners_sides": {"over"},
+        "exclude_markets": {"Corners Over/Under"},
         "exclude_1x2_sides": {"draw"},
     },
     764: {  # Peru -- picks_log/DIAGNOSTICO_PERU_764.md
@@ -493,15 +497,16 @@ LEAGUE_SELECTION_OVERRIDES: dict[int, dict] = {
         # probados (-8.54% a cuota promedio, -5.01% a 1xbet, n=5174) ->
         # Corners completo fuera.
         "exclude_markets": {"Corners Over/Under"},
-        "exclude_corners_sides": {"over"},
         "exclude_1x2_sides": {"draw"},
     },
-    8: {  # Premier League -- sin override hasta 2026-10-30
-        # Auditoria a cuota 1xbet + re-entreno anual
-        # (picks_log/DIAGNOSTICO_AUDITORIA_PRODUCCION_2026-10-30.md):
-        # Corners "Over" -10.24% (n=2638, IC95% [-19.0,-1.8], -28.5% y -12.0%
-        # en las 2 ultimas temporadas) -> se excluye. "Under" +3.85% se mantiene.
-        "exclude_corners_sides": {"over"},
+    8: {  # Premier League -- picks_log/DIAGNOSTICO_PREMIER_8.md
+        # Corners-Over: 1xbet -10.24% (n=2638, IC95% [-19.0,-1.8]).
+        # Under 7.5 fue positivo en el scan baseline de 2 ventanas
+        # (+16.49%, +5.68%), pero el chequeo anual a cuota 1xbet no
+        # confirma estabilidad en 5 temporadas: +25.4/-9.0/-26.6/
+        # +42.0/-3.4%, pooled +8.92%, IC95% [-4.3,+22.4].
+        # Sin lado/linea estable, se excluye Corners completo.
+        "exclude_markets": {"Corners Over/Under"},
     },
 }
 

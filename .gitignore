@@ -16,4 +16,10 @@ site-live/
 site-public/
 .pytest_cache/
 *.duckdb
-picks_log/
+picks_log/*
+!picks_log/DIAGNOSTICO_ALLSVENSKAN_573.md
+!picks_log/DIAGNOSTICO_BETPLAY_672.md
+!picks_log/DIAGNOSTICO_LIGUE1_301.md
+!picks_log/DIAGNOSTICO_LIGAMX_743.md
+!picks_log/DIAGNOSTICO_PREMIER_8.md
+!picks_log/DIAGNOSTICO_LA_LIGA_564.md
