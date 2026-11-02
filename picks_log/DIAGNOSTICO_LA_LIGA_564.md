@@ -196,6 +196,50 @@ Producción (half-life 90), EV>0:
 **Decisión propuesta**: excluir Corners completo en La Liga (Under es un
 mercado que pierde de forma validada en 5/5 temporadas).
 
+## Ronda 5 (2026-11-01): forma reciente explicita (rolling 10, pedido del usuario)
+
+A pedido explicito del usuario ("dar peso a los ultimos 5/10 partidos para
+ver forma actual") en 1X2, Corners y Cards. Punto de partida: Corners y
+Cards YA usan `own_{corners,cards}_rolling5` (el motor generico de forma
+calcula rolling_windows=(3,5,10,20) pero solo la ventana de 5 estaba
+expuesta); Goles (Dixon-Coles) no tiene ningun concepto de ventana de N
+partidos -- el residual (xi+arbitro+SOT+H2H) ya probado en Ronda previa
+usa tasas con decaimiento temporal, nunca rolling de N partidos.
+`scripts/experiment_la_liga_recent_form.py`, 3 ventanas disjuntas (mismas
+de siempre):
+
+| Variante | W1 | W2 | W3 | Veredicto |
+|---|---:|---:|---:|---|
+| Corners +rolling10 (propio) | -13.59% (vs -10.21% base) | -13.44% (vs -12.63%) | -13.30% (vs -12.16%) | **Empeora en las 3 ventanas -- descartada** |
+| Cards +rolling10 (propio) | sin cuota | -1.87% (vs -0.74%) | -9.78% (vs -11.09%) | Solo 2 ventanas con cuota, mixto (peor W2, mejor W3) -- inconcluso, no se aplica |
+| Goles: residual +rolling5+rolling10 (propio y rival) | -17.88% (vs -17.94%) | -16.17% (vs -17.28%) | -10.96% (vs -12.77%) | Mejora en las 3 ventanas, pero marginal y el mercado sigue profundamente negativo (-11% a -18%) -- no rescata el mercado, mismo patron que el residual sin rolling (Ronda previa: "mejora real pero modesta, no decisiva") |
+
+**Decision: no se aplica ningun cambio a produccion.** Ni rolling10 en
+Corners/Cards ni rolling5/10 de goles en el residual acercan ningun
+mercado a terreno positivo en esta liga -- confirma, con una palanca que
+nunca se habia probado explicitamente (ventana de N partidos en vez de
+decaimiento continuo), la misma conclusion que las 4 rondas anteriores:
+no hay edge recuperable con las features disponibles hoy para La Liga.
+
+## Ronda 6 (2026-11-01): momentum de forma (rolling5 - tasa base) en vez de nivel bruto
+
+Variante distinta a la Ronda 5: en vez del nivel absoluto de rolling10, se
+agrega el MOMENTUM (rolling5 - tasa de forma con decaimiento, propio y del
+rival) -- "¿el equipo esta mejor o peor que su propio promedio
+ponderado?". `scripts/experiment_la_liga_momentum.py`, mismas 3 ventanas:
+
+| Variante | W1 | W2 | W3 | Veredicto |
+|---|---:|---:|---:|---|
+| Corners +momentum5 | -11.63% (vs -10.21%) | -12.37% (vs -12.63%) | -9.79% (vs -12.16%) | Mixto: peor en W1, mejor en W2/W3 -- no cumple "mejora en las 3" -- descartada |
+| Cards +momentum5 | sin cuota | -1.30% (vs -0.74%) | -12.06% (vs -11.09%) | Peor en las 2 ventanas con cuota -- descartada |
+| Goles: residual +momentum5 | -17.50% (vs -17.94%) | -16.12% (vs -17.28%) | -12.83% (vs -12.77%) | Mejora en 2/3, empeora marginalmente (0.06pp, ruido) en W3 -- no cumple la regla de oro, y aunque cumpliera la mejora seria irrelevante (mercado sigue en -12% a -18%) |
+
+**Decision: no se aplica ningun cambio a produccion.** Con esto se cierran
+2 variantes distintas de "forma reciente explicita" (nivel bruto en
+Ronda 5, momentum en Ronda 6) sin encontrar ningun edge recuperable --
+confirma una vez mas que el problema de esta liga no es de ingenieria de
+features sobre los datos ya disponibles.
+
 ## Modelo vs mercado (2026-10-30)
 
 El mercado tiene mejor log-loss que el modelo en 1X2, Corners y Cards en

@@ -17,9 +17,8 @@ site-public/
 .pytest_cache/
 *.duckdb
 picks_log/*
-!picks_log/DIAGNOSTICO_ALLSVENSKAN_573.md
-!picks_log/DIAGNOSTICO_BETPLAY_672.md
-!picks_log/DIAGNOSTICO_LIGUE1_301.md
-!picks_log/DIAGNOSTICO_LIGAMX_743.md
-!picks_log/DIAGNOSTICO_PREMIER_8.md
-!picks_log/DIAGNOSTICO_LA_LIGA_564.md
+# todos los diagnosticos por liga/competicion se versionan (son texto, <1MB
+# en total) -- antes se listaban uno por uno y 36/42 nunca llegaron a
+# GitHub porque nadie los agregaba a mano (ver memoria de sesion 2026-11-02)
+!picks_log/DIAGNOSTICO_*.md
+!picks_log/UEFA_CALIDAD_PREDICTIVA_2026-11-02.json
