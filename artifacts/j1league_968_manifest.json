@@ -35,7 +35,7 @@
       ],
       "corners_form_half_life_days": 20.0,
       "extra_feature": "successful_passes",
-      "alpha": 0.03611630773439306,
+      "alpha": 0.03611630773439288,
       "artifact": "j1league_968_corners_model.txt",
       "meta": "j1league_968_corners_meta.json"
     },

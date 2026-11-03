@@ -35,7 +35,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.04988114886141166,
+      "alpha": 0.049881148861411595,
       "artifact": "super_lig_600_corners_model.txt",
       "meta": "super_lig_600_corners_meta.json"
     },

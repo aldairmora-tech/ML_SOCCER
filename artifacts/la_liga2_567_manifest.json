@@ -36,7 +36,7 @@
       "corners_form_half_life_days": 60.0,
       "extra_feature": "shots_on_target",
       "trailing_reaction": false,
-      "alpha": 0.05157329819625006,
+      "alpha": 0.05157329819625005,
       "artifact": "la_liga2_567_corners_model.txt",
       "meta": "la_liga2_567_corners_meta.json"
     },

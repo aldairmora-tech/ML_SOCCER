@@ -35,7 +35,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.05413613536447115,
+      "alpha": 0.05413613536447121,
       "artifact": "premier_league_8_corners_model.txt",
       "meta": "premier_league_8_corners_meta.json"
     },

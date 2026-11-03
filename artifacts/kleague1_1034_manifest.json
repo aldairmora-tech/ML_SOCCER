@@ -35,7 +35,7 @@
       ],
       "corners_form_half_life_days": 90.0,
       "trailing_reaction": false,
-      "alpha": 0.01852697137963306,
+      "alpha": 0.018526971379632953,
       "artifact": "kleague1_1034_corners_model.txt",
       "meta": "kleague1_1034_corners_meta.json"
     },

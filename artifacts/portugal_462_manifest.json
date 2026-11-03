@@ -34,7 +34,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.05535277708764917,
+      "alpha": 0.05535277708764926,
       "artifact": "portugal_462_corners_model.txt",
       "meta": "portugal_462_corners_meta.json"
     },

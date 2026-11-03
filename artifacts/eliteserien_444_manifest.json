@@ -35,7 +35,7 @@
       ],
       "corners_form_half_life_days": 180.0,
       "trailing_reaction": false,
-      "alpha": 0.03761821864302177,
+      "alpha": 0.0376182186430218,
       "artifact": "eliteserien_444_corners_model.txt",
       "meta": "eliteserien_444_corners_meta.json"
     },

@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.029056021143352224,
+      "alpha": 0.029056021143352286,
       "artifact": "sweden_573_corners_model.txt",
       "meta": "sweden_573_corners_meta.json"
     },

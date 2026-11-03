@@ -40,7 +40,7 @@
       ],
       "corners_form_half_life_days": 90.0,
       "trailing_reaction": false,
-      "alpha": 0.08199661302317282,
+      "alpha": 0.08199661302317286,
       "artifact": "serie_a_384_corners_model.txt",
       "meta": "serie_a_384_corners_meta.json"
     },

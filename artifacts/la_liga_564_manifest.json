@@ -40,7 +40,7 @@
       ],
       "corners_form_half_life_days": 90.0,
       "trailing_reaction": true,
-      "alpha": 0.047195030302439316,
+      "alpha": 0.04703039421093759,
       "artifact": "la_liga_564_corners_model.txt",
       "meta": "la_liga_564_corners_meta.json"
     },

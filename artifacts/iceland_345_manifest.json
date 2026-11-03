@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2011",
     "excluded_seasons": [],
-    "n_fixtures": 2075
+    "n_fixtures": 2209
   },
   "markets": {
     "goals": {
@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 180.0,
       "trailing_reaction": false,
-      "alpha": 0.0081378387090649,
+      "alpha": 0.012780320677322914,
       "artifact": "iceland_345_corners_model.txt",
       "meta": "iceland_345_corners_meta.json"
     },

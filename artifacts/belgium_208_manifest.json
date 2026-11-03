@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 60.0,
       "trailing_reaction": false,
-      "alpha": 0.0300311499389018,
+      "alpha": 0.03003114993890184,
       "artifact": "belgium_208_corners_model.txt",
       "meta": "belgium_208_corners_meta.json"
     },

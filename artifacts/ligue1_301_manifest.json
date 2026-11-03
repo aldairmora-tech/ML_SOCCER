@@ -36,7 +36,7 @@
       ],
       "corners_form_half_life_days": 90.0,
       "extra_feature": "successful_passes",
-      "alpha": 0.05849530865183285,
+      "alpha": 0.058495308651833035,
       "artifact": "ligue1_301_corners_model.txt",
       "meta": "ligue1_301_corners_meta.json"
     },

@@ -37,7 +37,7 @@
       "corners_form_half_life_days": 60.0,
       "extra_feature": "shots_on_target",
       "trailing_reaction": false,
-      "alpha": 0.057186702629812194,
+      "alpha": 0.05718670262981213,
       "artifact": "betplay_672_corners_model.txt",
       "meta": "betplay_672_corners_meta.json"
     },

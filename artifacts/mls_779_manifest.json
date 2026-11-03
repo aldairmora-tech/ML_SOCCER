@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 45.0,
       "trailing_reaction": false,
-      "alpha": 0.05204057692186493,
+      "alpha": 0.05204057692186512,
       "artifact": "mls_779_corners_model.txt",
       "meta": "mls_779_corners_meta.json"
     },

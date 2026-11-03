@@ -38,7 +38,7 @@
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
       "extra_feature": "accurate_crosses",
-      "alpha": 0.050344832291312924,
+      "alpha": 0.0503448322913129,
       "artifact": "argentina_636_corners_model.txt",
       "meta": "argentina_636_corners_meta.json"
     },

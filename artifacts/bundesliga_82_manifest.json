@@ -57,7 +57,7 @@
       ],
       "corners_form_half_life_days": 60.0,
       "trailing_reaction": true,
-      "alpha": 0.04469432719377403,
+      "alpha": 0.04462970856128546,
       "artifact": "bundesliga_82_corners_model.txt",
       "meta": "bundesliga_82_corners_meta.json"
     },

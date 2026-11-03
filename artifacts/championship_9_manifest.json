@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.052400166462966184,
+      "alpha": 0.05240016646296594,
       "artifact": "championship_9_corners_model.txt",
       "meta": "championship_9_corners_meta.json"
     },
