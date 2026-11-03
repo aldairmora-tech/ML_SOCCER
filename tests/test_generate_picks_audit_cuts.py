@@ -1,7 +1,10 @@
 """Cortes de la auditoria 2026-10-30 (nivel 1,
 picks_log/DIAGNOSTICO_AUDITORIA_PRODUCCION_2026-10-30.md): Argentina sin
-Corners, La Liga sin Corners, Premier sin Corners Over. Se verifica sobre
-build_candidates, con probabilidades que darian EV>0 en ambos lados."""
+Corners, La Liga sin Corners. Premier perdio tambien el mercado completo
+de Corners el 2026-11-01 (commit 0d7a941, picks_log/DIAGNOSTICO_PREMIER_8.md
+-- ningun lado/linea con IC95% que no cruce cero en el scan anual). Se
+verifica sobre build_candidates, con probabilidades que darian EV>0 en
+ambos lados."""
 
 import pytest
 
@@ -24,13 +27,9 @@ def _corner_sides(league_id):
     return {c["seleccion"].split()[0] for c in cands if c["market"] == "Corners Over/Under"}
 
 
-@pytest.mark.parametrize("league_id", [636, 564])
+@pytest.mark.parametrize("league_id", [636, 564, 8])
 def test_corners_fully_excluded(league_id):
     assert _corner_sides(league_id) == set()
-
-
-def test_premier_keeps_corners_under_only():
-    assert _corner_sides(8) == {"Under"}
 
 
 def test_cards_unaffected_by_corner_cuts():

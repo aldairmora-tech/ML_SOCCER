@@ -25,6 +25,7 @@ from pathlib import Path
 import duckdb
 import httpx
 
+from features.targets import regulation_goals
 from ingest.config import load_settings
 from scripts.predict_per_league import LEAGUE_REGISTRY
 
@@ -55,16 +56,23 @@ def fetch_result(settings, fixture_id: int) -> dict | None:
     if any(v is None for v in regulation.values()):
         return None  # sin marcador regulation completo -- no sincronizar todavia
 
-    home_goals = regulation[("home", "1ST_HALF")] + regulation[("home", "2ND_HALF")]
-    away_goals = regulation[("away", "1ST_HALF")] + regulation[("away", "2ND_HALF")]
+    home_goals = regulation_goals(scores, "home")
+    away_goals = regulation_goals(scores, "away")
 
+    # Hallazgo 2026-11-02: este script solo guardaba type_id 34/83/84,
+    # aunque la API devuelve decenas mas (tiros, posesion, pases, etc. --
+    # verificado en vivo, fixture 19609886 trae 41 type_id distintos). Eso
+    # colapso la cobertura de esas familias a 0% desde septiembre 2026 para
+    # TODO fixture sincronizado por este camino (no es un limite del
+    # proveedor). Ahora se guarda cualquier type_id/location presente con
+    # valor no nulo, igual que la ingesta original.
     stats = data.get("statistics", [])
     stat_rows = []  # (type_id, location, value)
-    for type_id in (CORNERS_TYPE_ID, REDCARDS_TYPE_ID, YELLOWCARDS_TYPE_ID):
-        for location in ("home", "away"):
-            match = [s for s in stats if s["type_id"] == type_id and s["location"] == location]
-            if match and match[0]["data"].get("value") is not None:
-                stat_rows.append((type_id, location, match[0]["data"]["value"]))
+    for s in stats:
+        location = s.get("location")
+        value = s.get("data", {}).get("value")
+        if location in ("home", "away") and value is not None:
+            stat_rows.append((s["type_id"], location, value))
 
     return {
         "home_goals": home_goals, "away_goals": away_goals,
@@ -72,10 +80,101 @@ def fetch_result(settings, fixture_id: int) -> dict | None:
     }
 
 
+def repair_goals(conn, settings, league_ids: tuple, since: str, limit: int | None, dry_run: bool) -> None:
+    placeholders = ",".join("?" * len(league_ids))
+    rows = conn.execute(
+        f"""
+        SELECT fixture_id, home_goals, away_goals FROM fixtures
+        WHERE league_id IN ({placeholders}) AND home_goals IS NOT NULL AND starting_at >= ? AND starting_at < now()
+        ORDER BY starting_at
+        """,
+        list(league_ids) + [since],
+    ).fetchall()
+    if limit:
+        rows = rows[:limit]
+    print(f"Partidos a revisar desde {since}: {len(rows)}{' (dry-run)' if dry_run else ''}")
+    n_fixed = n_same = n_skip = n_error = 0
+    for i, (fixture_id, old_h, old_a) in enumerate(rows, 1):
+        try:
+            result = fetch_result(settings, fixture_id)
+        except Exception as exc:  # noqa: BLE001 -- loguear y seguir con el resto
+            print(f"  fixture {fixture_id}: ERROR {exc}")
+            n_error += 1
+            continue
+        if result is None:
+            n_skip += 1
+        elif (result["home_goals"], result["away_goals"]) == (old_h, old_a):
+            n_same += 1
+        else:
+            n_fixed += 1
+            if n_fixed <= 10:
+                print(f"  fixture {fixture_id}: {old_h}-{old_a} -> {result['home_goals']}-{result['away_goals']}")
+            if not dry_run:
+                conn.execute("UPDATE fixtures SET home_goals = ?, away_goals = ? WHERE fixture_id = ?",
+                             [result["home_goals"], result["away_goals"], fixture_id])
+        if i % 100 == 0 or i == len(rows):
+            print(f"  [{i}/{len(rows)}] corregidos={n_fixed} iguales={n_same} sin_marcador={n_skip} error={n_error}", flush=True)
+        time.sleep(0.05)
+    print(f"\nTotal: corregidos={n_fixed} iguales={n_same} sin_marcador={n_skip} error={n_error}")
+
+
+def repair_stats(conn, settings, league_ids: tuple, since: str, limit: int | None, dry_run: bool) -> None:
+    """Rellena, para partidos YA sincronizados, cualquier fila de
+    fixture_statistics que la corrida original de este script se haya
+    perdido (hallazgo 2026-11-02: solo guardaba corners/tarjetas). Nunca
+    pisa una fila existente, solo agrega las que falten -- repetible."""
+    placeholders = ",".join("?" * len(league_ids))
+    rows = conn.execute(
+        f"""
+        SELECT fixture_id FROM fixtures
+        WHERE league_id IN ({placeholders}) AND home_goals IS NOT NULL AND starting_at >= ? AND starting_at < now()
+        ORDER BY starting_at
+        """,
+        list(league_ids) + [since],
+    ).fetchall()
+    fixture_ids = [r[0] for r in rows]
+    if limit:
+        fixture_ids = fixture_ids[:limit]
+    print(f"Partidos a revisar desde {since}: {len(fixture_ids)}{' (dry-run)' if dry_run else ''}")
+    n_added = n_error = 0
+    for i, fixture_id in enumerate(fixture_ids, 1):
+        try:
+            result = fetch_result(settings, fixture_id)
+        except Exception as exc:  # noqa: BLE001 -- loguear y seguir con el resto
+            print(f"  fixture {fixture_id}: ERROR {exc}")
+            n_error += 1
+            continue
+        if result is None:
+            continue
+        for type_id, location, value in result["stats"]:
+            exists = conn.execute(
+                "SELECT 1 FROM fixture_statistics WHERE fixture_id=? AND type_id=? AND location=?",
+                [fixture_id, type_id, location],
+            ).fetchone()
+            if not exists:
+                n_added += 1
+                if not dry_run:
+                    conn.execute(
+                        "INSERT INTO fixture_statistics (fixture_id, type_id, location, value, value_source) VALUES (?, ?, ?, ?, 'explicit')",
+                        [fixture_id, type_id, location, value],
+                    )
+        if i % 100 == 0 or i == len(fixture_ids):
+            print(f"  [{i}/{len(fixture_ids)}] filas_agregadas={n_added} error={n_error}", flush=True)
+        time.sleep(0.05)
+    print(f"\nTotal: filas_agregadas={n_added} error={n_error}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--repair-goals-since", metavar="AAAA-MM-DD",
+                        help="re-descarga partidos YA sincronizados desde esa fecha y corrige solo los goles "
+                             "(formato nuevo de `scores`, ver features.targets.regulation_goals)")
+    parser.add_argument("--repair-stats-since", metavar="AAAA-MM-DD",
+                        help="re-descarga partidos YA sincronizados desde esa fecha y agrega las filas de "
+                             "fixture_statistics que falten (type_id distinto de corners/tarjetas, ver "
+                             "hallazgo 2026-11-02 -- este script solo guardaba esas dos familias)")
     args = parser.parse_args()
 
     settings = load_settings()
@@ -83,6 +182,14 @@ def main() -> None:
     placeholders = ",".join("?" * len(league_ids))
 
     conn = duckdb.connect(str(DB_PATH), read_only=False)
+    if args.repair_goals_since:
+        repair_goals(conn, settings, league_ids, args.repair_goals_since, args.limit, args.dry_run)
+        conn.close()
+        return
+    if args.repair_stats_since:
+        repair_stats(conn, settings, league_ids, args.repair_stats_since, args.limit, args.dry_run)
+        conn.close()
+        return
     pending = conn.execute(
         f"""
         SELECT fixture_id FROM fixtures

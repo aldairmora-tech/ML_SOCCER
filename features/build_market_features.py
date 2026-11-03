@@ -76,12 +76,17 @@ def build_market_features(conn) -> list[MarketFeatureRow]:
         FROM odds o
         JOIN fixtures_with_verified_odds f ON o.fixture_id = f.fixture_id AND f.has_verified_odds
         WHERE o.market_id = ?
+          AND (o.latest_bookmaker_update IS NULL OR o.latest_bookmaker_update < f.starting_at)
         """,
         [MATCH_WINNER_MARKET_ID],
     ).fetchall()
 
     # closing line por (fixture, bookmaker, outcome): la fila con el
-    # latest_bookmaker_update mas reciente.
+    # latest_bookmaker_update mas reciente -- ya restringido arriba a filas
+    # ANTES del arranque (hallazgo 2026-11-02: 596 fixtures ago-sep tenian
+    # al menos una fila con latest_bookmaker_update posterior al kickoff,
+    # que sin este filtro ganaba por ser "mas reciente" y filtraba
+    # movimiento in-play/post-cierre a la feature de pre-partido).
     latest: dict[tuple[int, int, str], tuple] = {}
     for fixture_id, league_id, bookmaker_id, label, value, updated_at in rows:
         outcome = LABEL_TO_OUTCOME.get(label.strip().lower())

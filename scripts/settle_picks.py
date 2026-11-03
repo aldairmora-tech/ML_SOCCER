@@ -29,6 +29,7 @@ from pathlib import Path
 
 import httpx
 
+from features.targets import regulation_goals
 from ingest.config import load_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -38,15 +39,26 @@ CORNERS_TYPE_ID = 34
 REDCARDS_TYPE_ID = 83
 YELLOWCARDS_TYPE_ID = 84
 
+# Estados finales reales (90'+prorroga ya jugados). Un partido POSTPONED o
+# suspendido puede traer un marcador 0-0 "de calendario" con los 4 registros
+# de scores completos -- sin este chequeo se liquidaba como resultado real
+# (hallazgo 2026-11-xx, fixture 19726038: POST 0-0 liquidado como derrota de
+# un pick "home" el 23-10-2026).
+FINAL_STATES = {"FT", "FTP", "AET"}
+
 
 def fetch_result(settings, fixture_id: int) -> dict | None:
     r = httpx.get(
         settings.base_url + f"football/fixtures/{fixture_id}",
-        params={"api_token": settings.api_token, "include": "scores;statistics"},
+        params={"api_token": settings.api_token, "include": "state;scores;statistics"},
         timeout=30,
     )
     r.raise_for_status()
     data = r.json().get("data", {})
+
+    state_short = (data.get("state") or {}).get("short_name")
+    if state_short not in FINAL_STATES:
+        return None  # no finalizado (NS/POST/suspendido/en curso) -- no liquidar
 
     scores = data.get("scores", [])
     regulation = {("home", "1ST_HALF"): None, ("away", "1ST_HALF"): None, ("home", "2ND_HALF"): None, ("away", "2ND_HALF"): None}
@@ -57,8 +69,8 @@ def fetch_result(settings, fixture_id: int) -> dict | None:
     if any(v is None for v in regulation.values()):
         return None  # partido todavia no tiene marcador regulation completo -- no liquidar
 
-    home_goals = regulation[("home", "1ST_HALF")] + regulation[("home", "2ND_HALF")]
-    away_goals = regulation[("away", "1ST_HALF")] + regulation[("away", "2ND_HALF")]
+    home_goals = regulation_goals(scores, "home")
+    away_goals = regulation_goals(scores, "away")
 
     stats = data.get("statistics", [])
 

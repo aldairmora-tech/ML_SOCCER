@@ -13,11 +13,11 @@ def _insert_league(conn, league_id: int = 1):
     upsert_rows(conn, "leagues", ["league_id"], [{"league_id": league_id, "name": "L", "country": "C", "sub_type": "domestic"}])
 
 
-def _insert_fixture(conn, fixture_id, league_id=1, home_team_id=1, away_team_id=2):
+def _insert_fixture(conn, fixture_id, league_id=1, home_team_id=1, away_team_id=2, starting_at=datetime(2020, 1, 1, 20, 0)):
     upsert_rows(
         conn, "fixtures", ["fixture_id"],
         [{
-            "fixture_id": fixture_id, "league_id": league_id, "season_id": 1, "starting_at": datetime(2020, 1, 1),
+            "fixture_id": fixture_id, "league_id": league_id, "season_id": 1, "starting_at": starting_at,
             "home_team_id": home_team_id, "away_team_id": away_team_id, "home_goals": 1, "away_goals": 0,
             "state_short_name": "FT", "referee_id": None, "venue_id": None, "aggregate_id": None,
             "is_second_leg": False, "neutral_venue": None, "has_odds": True,
@@ -25,7 +25,7 @@ def _insert_fixture(conn, fixture_id, league_id=1, home_team_id=1, away_team_id=
     )
 
 
-def _insert_odd(conn, odd_id, fixture_id, bookmaker_id, label, value, updated_at=datetime(2020, 1, 1)):
+def _insert_odd(conn, odd_id, fixture_id, bookmaker_id, label, value, updated_at=datetime(2020, 1, 1, 8, 0)):
     bulk_insert_rows(
         conn, "odds", ODDS_COLUMNS,
         [{
@@ -111,6 +111,35 @@ def test_only_the_latest_update_per_bookmaker_and_label_is_used(tmp_path: Path):
     conn.close()
     row = _by_fixture(rows, 1)
     assert row.home_odds == 1.9  # la linea de cierre, no la de apertura
+
+
+def test_update_after_kickoff_is_ignored_in_favor_of_last_pre_kickoff_update(tmp_path: Path):
+    # Hallazgo 2026-11-02: sin filtrar por starting_at, una actualizacion
+    # in-play/post-cierre "gana" por ser la mas reciente y contamina la
+    # feature de pre-partido con movimiento posterior al arranque.
+    conn = get_connection(tmp_path / "test.duckdb")
+    _insert_league(conn)
+    _insert_fixture(conn, 1, starting_at=datetime(2020, 1, 1, 20, 0))
+    _insert_odd(conn, 1, 1, 10, "Home", 1.9, updated_at=datetime(2020, 1, 1, 18, 0))   # pre-cierre, valida
+    _insert_odd(conn, 2, 1, 10, "Home", 1.1, updated_at=datetime(2020, 1, 1, 20, 30))  # in-play, debe ignorarse
+    _insert_odd(conn, 3, 1, 10, "Draw", 3.5, updated_at=datetime(2020, 1, 1, 18, 0))
+    _insert_odd(conn, 4, 1, 10, "Away", 4.2, updated_at=datetime(2020, 1, 1, 18, 0))
+    rows = build_market_features(conn)
+    conn.close()
+    row = _by_fixture(rows, 1)
+    assert row.home_odds == pytest.approx(1.9)
+
+
+def test_fixture_with_only_post_kickoff_updates_is_excluded(tmp_path: Path):
+    conn = get_connection(tmp_path / "test.duckdb")
+    _insert_league(conn)
+    _insert_fixture(conn, 1, starting_at=datetime(2020, 1, 1, 20, 0))
+    _insert_odd(conn, 1, 1, 10, "Home", 1.1, updated_at=datetime(2020, 1, 1, 20, 30))
+    _insert_odd(conn, 2, 1, 10, "Draw", 3.5, updated_at=datetime(2020, 1, 1, 20, 30))
+    _insert_odd(conn, 3, 1, 10, "Away", 4.2, updated_at=datetime(2020, 1, 1, 20, 30))
+    rows = build_market_features(conn)
+    conn.close()
+    assert rows == []
 
 
 def test_unrecognized_labels_are_ignored(tmp_path: Path):
