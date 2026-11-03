@@ -44,6 +44,23 @@ def test_regulation_goals_equals_current_when_no_extra_time():
     assert regulation_goals(scores, "home") == 2
 
 
+def test_regulation_goals_new_format_uses_2nd_half_only():
+    # Formato de la API desde ~sept 2026 (fixture 19745001, Valladolid 4-3 Leganes):
+    # 2ND_HALF ya es el acumulado; sumarlo al 1ST_HALF daba 7-4.
+    scores = [
+        {"description": "1ST_HALF", "score": {"goals": 3, "participant": "home"}},
+        {"description": "1ST_HALF", "score": {"goals": 1, "participant": "away"}},
+        {"description": "2ND_HALF", "score": {"goals": 4, "participant": "home"}},
+        {"description": "2ND_HALF", "score": {"goals": 3, "participant": "away"}},
+        {"description": "CURRENT", "score": {"goals": 4, "participant": "home"}},
+        {"description": "CURRENT", "score": {"goals": 3, "participant": "away"}},
+        {"description": "2ND_HALF_ONLY", "score": {"goals": 1, "participant": "home"}},
+        {"description": "2ND_HALF_ONLY", "score": {"goals": 2, "participant": "away"}},
+    ]
+    assert regulation_goals(scores, "home") == 4
+    assert regulation_goals(scores, "away") == 3
+
+
 def test_regulation_goals_returns_none_when_halves_missing():
     assert regulation_goals([{"description": "CURRENT", "score": {"goals": 2, "participant": "home"}}], "home") is None
 

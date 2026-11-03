@@ -52,11 +52,18 @@ def regulation_goals(scores: list[dict[str, Any]], participant: str) -> int | No
     prorroga, y el mercado de goles liquida a 90'. Verificado con el
     fixture real 19845567: CURRENT=3 (away) pero 1ST_HALF(0)+2ND_HALF(2)=2,
     que es el valor correcto para el mercado de 90 minutos.
+
+    Desde ~sept 2026 la API cambio el formato: `2ND_HALF` pasa a ser el
+    marcador ACUMULADO al final de los 90' y aparece `2ND_HALF_ONLY` con los
+    goles del segundo tiempo. Si viene `2ND_HALF_ONLY` se suma ese; sumar
+    `2ND_HALF` en el formato nuevo cuenta dos veces el primer tiempo
+    (fixture 19745001 Valladolid-Leganes: real 4-3, la suma daba 7-4).
     """
+    second = "2ND_HALF_ONLY" if any(s["description"] == "2ND_HALF_ONLY" for s in scores) else "2ND_HALF"
     total = 0
     found = False
     for s in scores:
-        if s["description"] in ("1ST_HALF", "2ND_HALF") and s["score"]["participant"] == participant:
+        if s["description"] in ("1ST_HALF", second) and s["score"]["participant"] == participant:
             total += s["score"]["goals"]
             found = True
     return total if found else None
