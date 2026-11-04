@@ -10,12 +10,14 @@ sincronizar desde 2026-09-05.
 
 Reusa el mismo criterio de settle_picks.py (90' sin prorroga: suma
 1ST_HALF + 2ND_HALF de `scores`, nunca 'CURRENT') y ademas escribe
-fixture_statistics (type_id 34 corners, 83 rojas, 84 amarillas) por
-separado para que features/corners_target.py y features/targets.py (que
-exigen value_source='explicit' por tipo) los acepten como validos.
+fixture_statistics (todos los type_id que trae la API) por separado para que
+features/corners_target.py y features/targets.py (que exigen
+value_source='explicit' por tipo) los acepten como validos, mas alineaciones,
+eventos, arbitro y DTs.
 
 Uso:
     python scripts/sync_fixture_results.py [--limit N] [--dry-run]
+    python -m scripts.sync_fixture_results --repair-details-since 2026-09-01 --dry-run
 """
 
 import argparse
@@ -27,6 +29,7 @@ import httpx
 
 from features.targets import regulation_goals
 from ingest.config import load_settings
+from ingest.normalize import deduplicate_event_rows
 from scripts.predict_per_league import LEAGUE_REGISTRY
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -35,12 +38,85 @@ DB_PATH = REPO_ROOT / "data" / "football.duckdb"
 CORNERS_TYPE_ID = 34
 REDCARDS_TYPE_ID = 83
 YELLOWCARDS_TYPE_ID = 84
+MINUTES_PLAYED_TYPE_ID = 119
+MAIN_REFEREE_TYPE_ID = 6  # igual que scripts/ingest_fixtures_for_date.py
+
+FETCH_INCLUDE = "state;scores;statistics;lineups.details;events;referees.referee;coaches"
+
+
+def parse_details(data: dict, fixture_id: int) -> dict:
+    """Alineaciones, eventos, arbitro y DTs de la respuesta de la API.
+
+    Hallazgo 2026-11-04: este script solo pedia marcador y estadisticas, asi
+    que desde septiembre 2026 los partidos sincronizados por este camino
+    quedaron sin esos datos (eventos 0%, alineaciones 8%, arbitro 44% en
+    octubre), aunque la API si los trae. Faltar no da error: las features de
+    XI y de arbitro caen a su valor por defecto.
+    """
+    lineups = []
+    for row in data.get("lineups") or []:
+        minutes = next((d["data"].get("value") for d in row.get("details") or [] if d.get("type_id") == MINUTES_PLAYED_TYPE_ID), None)
+        lineups.append((row["id"], fixture_id, row.get("team_id"), row.get("player_id"), row.get("player_name"),
+                        row.get("formation_position"), row.get("type_id"), minutes))
+    events = deduplicate_event_rows([
+        {"event_id": e["id"], "fixture_id": fixture_id, "type_id": e.get("type_id"), "minute": e.get("minute"),
+         "participant_id": e.get("participant_id"), "player_name": e.get("player_name")}
+        for e in data.get("events") or []
+    ])
+    main_referee = next((r for r in data.get("referees") or [] if r.get("type_id") == MAIN_REFEREE_TYPE_ID), None)
+    coaches = [(fixture_id, (c.get("meta") or {}).get("participant_id"), c.get("id"), c.get("name")) for c in data.get("coaches") or []]
+    return {"lineups": lineups, "events": events, "referee": main_referee, "coaches": coaches}
+
+
+def save_details(conn, fixture_id: int, details: dict, dry_run: bool = False) -> dict:
+    """Guarda solo lo que falta y nunca pisa lo existente -- repetible. Devuelve
+    cuanto agregaria o agrego de cada fuente."""
+    added = {"lineups": 0, "events": 0, "referee": 0, "coaches": 0}
+
+    def _empty(table: str) -> bool:
+        return conn.execute(f"SELECT 1 FROM {table} WHERE fixture_id = ? LIMIT 1", [fixture_id]).fetchone() is None
+
+    if details["lineups"] and _empty("lineups"):
+        added["lineups"] = len(details["lineups"])
+        if not dry_run:
+            conn.executemany(
+                "INSERT INTO lineups (lineup_id, fixture_id, team_id, player_id, player_name, formation_position, type_id, minutes_played) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                details["lineups"],
+            )
+    if details["events"] and _empty("events"):
+        added["events"] = len(details["events"])
+        if not dry_run:
+            conn.executemany(
+                "INSERT INTO events (event_id, fixture_id, type_id, minute, participant_id, player_name) VALUES (?, ?, ?, ?, ?, ?)",
+                [[e["event_id"], e["fixture_id"], e["type_id"], e["minute"], e["participant_id"], e["player_name"]] for e in details["events"]],
+            )
+    if details["coaches"] and _empty("fixture_coaches"):
+        added["coaches"] = len(details["coaches"])
+        if not dry_run:
+            conn.executemany("INSERT INTO fixture_coaches (fixture_id, team_id, coach_id, coach_name) VALUES (?, ?, ?, ?)", details["coaches"])
+
+    referee = details["referee"]
+    current = conn.execute("SELECT referee_id FROM fixtures WHERE fixture_id = ?", [fixture_id]).fetchone()
+    if referee and current and current[0] is None:
+        added["referee"] = 1
+        if not dry_run:
+            conn.execute("UPDATE fixtures SET referee_id = ? WHERE fixture_id = ?", [referee["referee_id"], fixture_id])
+            # Sin fila en `referees` la feature no encuentra su canonical y lo
+            # trataria como arbitro desconocido.
+            if conn.execute("SELECT 1 FROM referees WHERE referee_id = ?", [referee["referee_id"]]).fetchone() is None:
+                info = referee.get("referee") or {}
+                conn.execute(
+                    "INSERT INTO referees (referee_id, name, country_id, canonical_referee_id) VALUES (?, ?, ?, ?)",
+                    [referee["referee_id"], info.get("name"), info.get("country_id"), referee["referee_id"]],
+                )
+    return added
 
 
 def fetch_result(settings, fixture_id: int) -> dict | None:
     r = httpx.get(
         settings.base_url + f"football/fixtures/{fixture_id}",
-        params={"api_token": settings.api_token, "include": "state;scores;statistics"},
+        params={"api_token": settings.api_token, "include": FETCH_INCLUDE},
         timeout=30,
     )
     r.raise_for_status()
@@ -77,6 +153,7 @@ def fetch_result(settings, fixture_id: int) -> dict | None:
     return {
         "home_goals": home_goals, "away_goals": away_goals,
         "state_short_name": state_short, "stats": stat_rows,
+        "details": parse_details(data, fixture_id),
     }
 
 
@@ -164,6 +241,45 @@ def repair_stats(conn, settings, league_ids: tuple, since: str, limit: int | Non
     print(f"\nTotal: filas_agregadas={n_added} error={n_error}")
 
 
+def repair_details(conn, settings, league_ids: tuple, since: str, limit: int | None, dry_run: bool) -> None:
+    """Rellena alineaciones, eventos, arbitro y DTs de partidos YA finalizados
+    a los que les falte alguno (hallazgo 2026-11-04, ver parse_details). Nunca
+    pisa lo existente -- repetible."""
+    placeholders = ",".join("?" * len(league_ids))
+    rows = conn.execute(
+        f"""
+        SELECT fixture_id FROM fixtures f
+        WHERE league_id IN ({placeholders}) AND state_short_name IN ('FT', 'FTP', 'AET') AND starting_at >= ? AND starting_at < now()
+          AND (referee_id IS NULL
+               OR NOT EXISTS (SELECT 1 FROM lineups l WHERE l.fixture_id = f.fixture_id)
+               OR NOT EXISTS (SELECT 1 FROM events e WHERE e.fixture_id = f.fixture_id)
+               OR NOT EXISTS (SELECT 1 FROM fixture_coaches c WHERE c.fixture_id = f.fixture_id))
+        ORDER BY starting_at
+        """,
+        list(league_ids) + [since],
+    ).fetchall()
+    fixture_ids = [r[0] for r in rows]
+    if limit:
+        fixture_ids = fixture_ids[:limit]
+    print(f"Partidos a revisar desde {since}: {len(fixture_ids)}{' (dry-run)' if dry_run else ''}")
+    totals = {"lineups": 0, "events": 0, "referee": 0, "coaches": 0}
+    n_error = 0
+    for i, fixture_id in enumerate(fixture_ids, 1):
+        try:
+            result = fetch_result(settings, fixture_id)
+        except Exception as exc:  # noqa: BLE001 -- loguear y seguir con el resto
+            print(f"  fixture {fixture_id}: ERROR {type(exc).__name__}")
+            n_error += 1
+            continue
+        if result is not None:
+            for source, n in save_details(conn, fixture_id, result["details"], dry_run).items():
+                totals[source] += n
+        if i % 100 == 0 or i == len(fixture_ids):
+            print(f"  [{i}/{len(fixture_ids)}] agregados={totals} error={n_error}", flush=True)
+        time.sleep(0.05)
+    print(f"\nTotal: agregados={totals} error={n_error}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=None)
@@ -175,6 +291,9 @@ def main() -> None:
                         help="re-descarga partidos YA sincronizados desde esa fecha y agrega las filas de "
                              "fixture_statistics que falten (type_id distinto de corners/tarjetas, ver "
                              "hallazgo 2026-11-02 -- este script solo guardaba esas dos familias)")
+    parser.add_argument("--repair-details-since", metavar="AAAA-MM-DD",
+                        help="re-descarga partidos YA finalizados desde esa fecha y agrega las alineaciones, "
+                             "eventos, arbitro y DTs que falten (hallazgo 2026-11-04)")
     args = parser.parse_args()
 
     settings = load_settings()
@@ -188,6 +307,10 @@ def main() -> None:
         return
     if args.repair_stats_since:
         repair_stats(conn, settings, league_ids, args.repair_stats_since, args.limit, args.dry_run)
+        conn.close()
+        return
+    if args.repair_details_since:
+        repair_details(conn, settings, league_ids, args.repair_details_since, args.limit, args.dry_run)
         conn.close()
         return
     pending = conn.execute(
@@ -231,6 +354,7 @@ def main() -> None:
                         "INSERT INTO fixture_statistics (fixture_id, type_id, location, value, value_source) VALUES (?, ?, ?, ?, 'explicit')",
                         [fixture_id, type_id, location, value],
                     )
+            save_details(conn, fixture_id, result["details"])
         n_synced += 1
         if i % 50 == 0 or i == len(pending_ids):
             print(f"  [{i}/{len(pending_ids)}] sincronizados={n_synced} sin_marcador_aun={n_skipped_no_score} error={n_error}")
