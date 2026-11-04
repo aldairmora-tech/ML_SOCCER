@@ -17,6 +17,7 @@ from pathlib import Path
 
 import duckdb
 
+from scripts.lima_day import lima_day_window
 from scripts.predict_per_league import LEAGUE_REGISTRY, predict_match
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -33,10 +34,10 @@ def load_fixtures(conn, date_str: str, league_ids: list[int]) -> list[dict]:
         FROM fixtures f
         LEFT JOIN teams th ON th.team_id = f.home_team_id
         LEFT JOIN teams ta ON ta.team_id = f.away_team_id
-        WHERE f.starting_at::DATE = ? AND f.state_short_name = 'NS' AND f.league_id IN ({placeholders})
+        WHERE f.starting_at >= ? AND f.starting_at < ? AND f.state_short_name = 'NS' AND f.league_id IN ({placeholders})
         ORDER BY f.starting_at
         """,
-        [date_str] + league_ids,
+        [*lima_day_window(date_str)] + league_ids,
     ).fetchall()
     return [
         {
@@ -50,7 +51,7 @@ def load_fixtures(conn, date_str: str, league_ids: list[int]) -> list[dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--date", required=True)
+    parser.add_argument("--date", required=True, help="Dia de Lima (AAAA-MM-DD)")
     args = parser.parse_args()
 
     conn = duckdb.connect(str(DB_PATH), read_only=True)

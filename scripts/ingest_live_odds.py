@@ -27,6 +27,7 @@ import duckdb
 import httpx
 
 from ingest.config import load_settings
+from scripts.lima_day import lima_day_window
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = REPO_ROOT / "data" / "football.duckdb"
@@ -87,7 +88,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--fixture-ids", type=int, nargs="+")
-    group.add_argument("--date", type=str, help="YYYY-MM-DD -- todos los NS de ese dia (opcionalmente filtrado por --league-ids)")
+    group.add_argument("--date", type=str, help="YYYY-MM-DD, dia de Lima -- todos los NS de ese dia (opcionalmente filtrado por --league-ids)")
     parser.add_argument("--league-ids", type=int, nargs="*", default=None)
     args = parser.parse_args()
 
@@ -95,8 +96,8 @@ def main() -> None:
         fixture_ids = args.fixture_ids
     else:
         conn = duckdb.connect(str(DB_PATH), read_only=True)
-        query = "SELECT fixture_id FROM fixtures WHERE starting_at::DATE = ? AND state_short_name = 'NS'"
-        params = [args.date]
+        query = "SELECT fixture_id FROM fixtures WHERE starting_at >= ? AND starting_at < ? AND state_short_name = 'NS'"
+        params = [*lima_day_window(args.date)]
         if args.league_ids:
             placeholders = ",".join("?" * len(args.league_ids))
             query += f" AND league_id IN ({placeholders})"

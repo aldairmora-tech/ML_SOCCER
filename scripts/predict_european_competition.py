@@ -25,7 +25,6 @@ from datetime import datetime
 from pathlib import Path
 
 import duckdb
-import httpx
 
 from features.build_elo_features import build_elo_features
 from features.elo import EloConfig
@@ -36,6 +35,8 @@ from models.count_dispersion import estimate_alpha_method_of_moments
 from models.count_lines import build_count_matrix, derive_count_lines_from_matrix
 from models.count_model import CountFeatureRow, CountModel
 from scripts.clean_league_data import load_clean_fixtures
+from scripts.ingest_fixtures_for_date import fetch_fixtures_for_date
+from scripts.lima_day import in_lima_day, utc_dates_for_lima_day
 from scripts.train_cards_single_league import CARDS_FEATURE_NAMES as _CARDS_FULL_NAMES
 from scripts.train_cards_single_league import build_cards_rows
 from scripts.train_corners_single_league import CORNERS_FEATURE_NAMES as _CORNERS_FULL_NAMES
@@ -62,15 +63,10 @@ def _select(full_names, selected_names, full_features):
 
 
 def fetch_today_fixtures(settings, league_id: int, date_str: str) -> list[dict]:
-    r = httpx.get(
-        settings.base_url + f"football/fixtures/between/{date_str}/{date_str}",
-        params={"api_token": settings.api_token, "include": "participants;referees", "per_page": 50},
-        timeout=30,
-    )
-    r.raise_for_status()
+    raw_fixtures = [fx for utc_date in utc_dates_for_lima_day(date_str) for fx in fetch_fixtures_for_date(settings, utc_date)]
     out = []
-    for fx in r.json().get("data", []):
-        if fx.get("league_id") != league_id:
+    for fx in raw_fixtures:
+        if fx.get("league_id") != league_id or not in_lima_day(fx["starting_at"], date_str):
             continue
         participants = fx.get("participants", [])
         home = next((p for p in participants if p.get("meta", {}).get("location") == "home"), None)
@@ -100,7 +96,7 @@ def resolve_referee(conn, referee_id: int | None) -> int | None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--league-id", type=int, required=True)
-    parser.add_argument("--date", required=True)
+    parser.add_argument("--date", required=True, help="Dia de Lima (AAAA-MM-DD)")
     args = parser.parse_args()
 
     settings = load_settings()

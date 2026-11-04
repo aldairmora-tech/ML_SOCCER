@@ -26,6 +26,7 @@ import duckdb
 import httpx
 
 from ingest.config import load_settings
+from scripts.lima_day import in_lima_day, utc_dates_for_lima_day
 from scripts.predict_per_league import LEAGUE_REGISTRY
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -72,14 +73,18 @@ def main_referee_id(fx: dict) -> int | None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--date", required=True)
+    parser.add_argument("--date", required=True, help="Dia de Lima (AAAA-MM-DD)")
     args = parser.parse_args()
 
     settings = load_settings()
     league_ids = set(LEAGUE_REGISTRY)
 
-    raw_fixtures = fetch_fixtures_for_date(settings, args.date)
-    print(f"Fixtures en {args.date} (API, todas las ligas del plan): {len(raw_fixtures)}")
+    raw_fixtures = [
+        fx for utc_date in utc_dates_for_lima_day(args.date)
+        for fx in fetch_fixtures_for_date(settings, utc_date)
+        if in_lima_day(fx["starting_at"], args.date)
+    ]
+    print(f"Fixtures en {args.date} hora de Lima (API, todas las ligas del plan): {len(raw_fixtures)}")
 
     relevant = [f for f in raw_fixtures if f.get("league_id") in league_ids]
     print(f"De esas, en nuestras {len(league_ids)} ligas entrenadas: {len(relevant)}\n")

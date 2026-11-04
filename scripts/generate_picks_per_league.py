@@ -29,6 +29,7 @@ from pathlib import Path
 import duckdb
 
 from scripts.predict_per_league import LEAGUE_REGISTRY, predict_match
+from scripts.lima_day import lima_day_window
 from scripts.telegram_notify import MissingTelegramConfigError, build_daily_summary, send_message
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -517,10 +518,10 @@ def load_fixtures(conn, date_str: str, league_ids: list[int]) -> list[dict]:
         f"""
         SELECT fixture_id, league_id, home_team_id, away_team_id, starting_at, referee_id
         FROM fixtures
-        WHERE starting_at::DATE = ? AND state_short_name = 'NS' AND league_id IN ({placeholders})
+        WHERE starting_at >= ? AND starting_at < ? AND state_short_name = 'NS' AND league_id IN ({placeholders})
         ORDER BY starting_at
         """,
-        [date_str] + league_ids,
+        [*lima_day_window(date_str)] + league_ids,
     ).fetchall()
     return [
         {"fixture_id": r[0], "league_id": r[1], "home_team_id": r[2], "away_team_id": r[3], "starting_at": r[4], "referee_id": r[5]}
@@ -744,7 +745,7 @@ def merge_into_existing_log(log_path: Path, fixtures: list[dict], recomputed_ids
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--date", required=True)
+    parser.add_argument("--date", required=True, help="Dia de Lima (AAAA-MM-DD)")
     parser.add_argument("--min-bookmakers", type=int, default=3)
     parser.add_argument(
         "--bookmaker", default=str(PREFERRED_BOOKMAKER_ID) if PREFERRED_BOOKMAKER_ID is not None else "avg",
