@@ -22,3 +22,4 @@ picks_log/*
 # GitHub porque nadie los agregaba a mano (ver memoria de sesion 2026-11-02)
 !picks_log/DIAGNOSTICO_*.md
 !picks_log/UEFA_CALIDAD_PREDICTIVA_2026-11-02.json
+*.duckdb.bak-*

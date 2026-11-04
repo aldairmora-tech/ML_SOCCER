@@ -1,0 +1,2 @@
+# LightGBM guarda el tamano en bytes de cada arbol: convertir a CRLF rompe el modelo
+artifacts/*.txt -text
