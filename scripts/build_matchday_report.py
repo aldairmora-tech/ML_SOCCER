@@ -11,10 +11,18 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PICKS_LOG_DIR = REPO_ROOT / "picks_log"
+
+LIMA_OFFSET = timedelta(hours=-5)  # America/Lima, UTC-5 todo el anio (sin horario de verano)
+
+
+def to_lima(starting_at_utc: str) -> str:
+    dt = datetime.strptime(starting_at_utc[:19], "%Y-%m-%d %H:%M:%S") + LIMA_OFFSET
+    return dt.strftime("%H:%M")
 
 LEAGUE_NAMES = {
     564: "La Liga", 82: "Bundesliga", 8: "Premier League", 384: "Serie A",
@@ -133,7 +141,7 @@ def build_index(predictions: list[dict]) -> str:
     for m in predictions:
         g = m["pred"]["goals"]
         league_name = LEAGUE_NAMES.get(m["league_id"], str(m["league_id"]))
-        hora = m["starting_at"][11:16]
+        hora = to_lima(m["starting_at"])
         fixture_id = m["fixture_id"]
         rows.append(
             f"<tr><th>{hora}</th><td class='mk'>{league_name}</td>"
@@ -154,7 +162,7 @@ def build_card(match: dict, picks_for_fixture: list[dict], is_duplicated: bool) 
     k = match["pred"]["cards"]["total_over"]
     gou = g.get("total_over")
     league_name = LEAGUE_NAMES.get(match["league_id"], str(match["league_id"]))
-    hora = match["starting_at"][11:16]
+    hora = to_lima(match["starting_at"])
 
     bar = (
         "<div class='bar'>"
@@ -263,7 +271,7 @@ def main() -> None:
 <main>
   <section class="top">
     <h1>Jornada del {args.date}</h1>
-    <p>{len(predictions)} partidos &middot; {len({m['league_id'] for m in predictions})} ligas &middot; generado {picks_data.get('generated_at', '?')}</p>
+    <p>{len(predictions)} partidos &middot; {len({m['league_id'] for m in predictions})} ligas &middot; generado {picks_data.get('generated_at', '?')} &middot; horas en hora de Lima/Peru (UTC&minus;5)</p>
   </section>
 
   <div class="note warn">
