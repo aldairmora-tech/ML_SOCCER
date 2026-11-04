@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": null,
     "excluded_seasons": [],
-    "n_fixtures": 6425
+    "n_fixtures": 6480
   },
   "markets": {
     "goals": {
@@ -57,7 +57,7 @@
       ],
       "corners_form_half_life_days": 60.0,
       "trailing_reaction": true,
-      "alpha": 0.04462970856128546,
+      "alpha": 0.04458512574157397,
       "artifact": "bundesliga_82_corners_model.txt",
       "meta": "bundesliga_82_corners_meta.json"
     },

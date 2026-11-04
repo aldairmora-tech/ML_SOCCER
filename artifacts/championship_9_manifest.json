@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2010/2011",
     "excluded_seasons": [],
-    "n_fixtures": 8912
+    "n_fixtures": 9032
   },
   "markets": {
     "goals": {
@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.05240016646296594,
+      "alpha": 0.05334254321264082,
       "artifact": "championship_9_corners_model.txt",
       "meta": "championship_9_corners_meta.json"
     },

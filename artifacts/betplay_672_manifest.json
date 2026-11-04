@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2018",
     "excluded_seasons": [],
-    "n_fixtures": 3282
+    "n_fixtures": 3610
   },
   "markets": {
     "goals": {
@@ -37,7 +37,7 @@
       "corners_form_half_life_days": 60.0,
       "extra_feature": "shots_on_target",
       "trailing_reaction": false,
-      "alpha": 0.05718670262981213,
+      "alpha": 0.06308434022699529,
       "artifact": "betplay_672_corners_model.txt",
       "meta": "betplay_672_corners_meta.json"
     },

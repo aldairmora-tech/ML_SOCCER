@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2018",
     "excluded_seasons": [],
-    "n_fixtures": 1971
+    "n_fixtures": 2154
   },
   "markets": {
     "goals": {
@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 180.0,
       "trailing_reaction": false,
-      "alpha": 0.024096784915884982,
+      "alpha": 0.02972796571667946,
       "artifact": "chile_663_corners_model.txt",
       "meta": "chile_663_corners_meta.json"
     },

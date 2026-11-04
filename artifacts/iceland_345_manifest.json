@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 180.0,
       "trailing_reaction": false,
-      "alpha": 0.012780320677322914,
+      "alpha": 0.012780320677322906,
       "artifact": "iceland_345_corners_model.txt",
       "meta": "iceland_345_corners_meta.json"
     },

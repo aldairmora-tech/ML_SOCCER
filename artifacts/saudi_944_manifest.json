@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2016/2017",
     "excluded_seasons": [],
-    "n_fixtures": 2481
+    "n_fixtures": 2552
   },
   "markets": {
     "goals": {
@@ -36,7 +36,7 @@
       "corners_form_half_life_days": 20.0,
       "extra_feature": "possession",
       "trailing_reaction": false,
-      "alpha": 0.037966440309829874,
+      "alpha": 0.041097614977285875,
       "artifact": "saudi_944_corners_model.txt",
       "meta": "saudi_944_corners_meta.json"
     },

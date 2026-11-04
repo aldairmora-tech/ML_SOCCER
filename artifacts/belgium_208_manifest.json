@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2017/2018",
     "excluded_seasons": [],
-    "n_fixtures": 2694
+    "n_fixtures": 2752
   },
   "markets": {
     "goals": {
@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 60.0,
       "trailing_reaction": false,
-      "alpha": 0.03003114993890184,
+      "alpha": 0.03161777936001163,
       "artifact": "belgium_208_corners_model.txt",
       "meta": "belgium_208_corners_meta.json"
     },

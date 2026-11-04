@@ -6,7 +6,7 @@
     "excluded_seasons": [
       "2016/2017"
     ],
-    "n_fixtures": 2599
+    "n_fixtures": 2829
   },
   "markets": {
     "goals": {
@@ -35,7 +35,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.04370839429872696,
+      "alpha": 0.04373892437497352,
       "artifact": "uruguay_770_corners_model.txt",
       "meta": "uruguay_770_corners_meta.json"
     },

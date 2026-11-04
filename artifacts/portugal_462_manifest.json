@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2010/2011",
     "excluded_seasons": [],
-    "n_fixtures": 4631
+    "n_fixtures": 4687
   },
   "markets": {
     "goals": {
@@ -34,7 +34,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.05535277708764926,
+      "alpha": 0.055644263176166095,
       "artifact": "portugal_462_corners_model.txt",
       "meta": "portugal_462_corners_meta.json"
     },

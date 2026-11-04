@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2016/2017",
     "excluded_seasons": [],
-    "n_fixtures": 2130
+    "n_fixtures": 2185
   },
   "markets": {
     "goals": {
@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.02698474771203106,
+      "alpha": 0.027858451472673677,
       "artifact": "denmark_271_corners_model.txt",
       "meta": "denmark_271_corners_meta.json"
     },
