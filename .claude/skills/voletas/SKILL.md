@@ -155,7 +155,7 @@ Solo lee la base, consulta la API y guarda `picks_log/voletas_revision_<fecha>.j
   mercado ya los conoce. Si se queda, baja la confianza y escribe el motivo en un factor `Mercado`.
 - **`DATOS`** (la API tiene partidos jugados de ese equipo que la base no tiene): descártala, porque la probabilidad del modelo no
   es confiable. Avisa al usuario con la lista de partidos, y no cargues datos ni reentrenes sin su permiso.
-- **`SIN-MERCADO`** (sin cotización, lo habitual en Champions): no significa que pasó la revisión. Puede quedarse, con confianza
+- **`SIN-MERCADO`** (sin cotización, lo habitual en Champions, Europa League y Conference League): no significa que pasó la revisión. Puede quedarse, con confianza
   baja, y dilo en la respuesta.
 
 Si cambias una voleta, corrige su JSON y repite la revisión. Si el usuario no da permiso para correrla, publica con el aviso

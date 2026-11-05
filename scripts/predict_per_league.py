@@ -238,7 +238,7 @@ LEAGUE_REGISTRY = {
 # Fuera de LEAGUE_REGISTRY (sin modelos por liga ni picks) pero con calendario y
 # resultados al dia en la base: scripts/predict_european_competition.py entrena
 # con ellos, y sin sincronizar deja de ver la temporada en curso sin dar error.
-SYNC_ONLY_LEAGUE_IDS = (2,)  # Champions League
+SYNC_ONLY_LEAGUE_IDS = (2, 5, 2286)  # Champions, Europa y Conference League
 SYNCED_LEAGUE_IDS = (*LEAGUE_REGISTRY, *SYNC_ONLY_LEAGUE_IDS)
 
 

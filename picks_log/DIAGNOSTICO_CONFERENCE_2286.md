@@ -1,5 +1,30 @@
 # Diagnóstico Conference League (2286) — calidad predictiva
 
+## Actualizacion (2026-11-05) — equipos sin historia en la competicion
+
+**Veredicto: NO VALIDADO, CON SENAL.** Modelo sin cambios. `elo`, la variante elegida en DEV, baja mucho el log-loss 1X2 en las 3 ventanas, pero empeora el ECE 1X2 en 2023-24 por encima de la tolerancia.
+
+### Que se midio
+`TeamMeanPoisson` 540/8, el goles real de `scripts/predict_european_competition.py`, contra 4 variantes con k=8 fijo: encoger al promedio (`encoge`), historia en las tres competiciones UEFA (`uefa`), historia en todas las competiciones (`todas`) y encoger hacia un prior de Elo unico (`elo`). Datos hasta el 5-nov-2026 (incluye los 1,076 partidos recargados y los 55 europeos). La base reproduce el modelo real partido por partido en la muestra. Criterio fijado antes de mirar, en el docstring del script: DEV elige una; cada ventana de prueba debe bajar log-loss 1X2 en todos y en los partidos sin historia, con ECE 1X2 <= actual+0.005 y log-loss de totales y BTTS <= actual+0.001; IC95 del delta acumulado sin cero.
+
+### Tabla por ventana (ronda limpia, `elo`)
+| Ventana | n | sin historia | LL 1X2 | ECE 1X2 | LL totales | LL BTTS | LL 1X2 sin historia |
+|---|---:|---:|---|---|---|---|---|
+| 2023-07..2024-07 | 417 | 387 | 1.0356 a 0.9591 | 0.0281 a 0.0514 | 0.6179 a 0.6125 | 0.6946 a 0.6927 | 1.0430 a 0.9631 |
+| 2024-07..2025-07 | 407 | 338 | 1.0350 a 1.0025 | 0.0580 a 0.0581 | 0.6222 a 0.6206 | 0.7055 a 0.6999 | 1.0331 a 0.9954 |
+| 2025-07..2026-11 | 703 | 619 | 1.0475 a 0.9909 | 0.0331 a 0.0348 | 0.6233 a 0.6179 | 0.7001 a 0.6962 | 1.0495 a 0.9871 |
+
+### Criterio aplicado
+Falla b en 2023-24: ECE +0.0233 contra tolerancia 0.005. El resto se cumple. Delta 1X2 acumulado -0.05559, IC95 [-0.06985, -0.04166]. Una ronda limpia, 4 variantes. Ventanas anuales por la poca historia, todas bajo n=500 salvo la ultima.
+
+### Como leer el resultado
+El corte duro afecta a casi todo: 619 de 703 partidos en la ultima ventana. El fallo es de una sola ventana, sin causa comprobada. El local sigue subestimado (44% contra 48-50% observado).
+
+### Decision
+Sin cambios en el modelo. Aplicar `elo` seria una excepcion que decide el usuario; la evidencia limpia siguiente son partidos futuros de 2026/27.
+
+Reproduccion: [script](../scripts/experiment_uefa_equipos_sin_historial.py).
+
 ## Actualización (2026-11-02) — evaluación offline
 
 Evaluación solo de calidad predictiva, conforme a la opción elegida. No se

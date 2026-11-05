@@ -1,5 +1,30 @@
 # Diagnóstico Europa League (5) — calidad predictiva
 
+## Actualizacion (2026-11-05) — equipos sin historia en la competicion
+
+**Veredicto: NO VALIDADO, CON SENAL.** Modelo sin cambios. `encoge`, la variante elegida en DEV, mejora el log-loss 1X2 en las 3 ventanas, pero falla por 0.00001 la tolerancia de totales en 2017-21.
+
+### Que se midio
+`TeamMeanPoisson` 540/8, el goles real de `scripts/predict_european_competition.py`, contra 4 variantes con k=8 fijo: encoger al promedio (`encoge`), historia en las tres competiciones UEFA (`uefa`), historia en todas las competiciones (`todas`) y encoger hacia un prior de Elo unico (`elo`). Datos hasta el 5-nov-2026 (incluye los 1,076 partidos recargados y los 55 europeos). La base reproduce el modelo real partido por partido en la muestra. Criterio fijado antes de mirar, en el docstring del script: DEV elige una; cada ventana de prueba debe bajar log-loss 1X2 en todos y en los partidos sin historia, con ECE 1X2 <= actual+0.005 y log-loss de totales y BTTS <= actual+0.001; IC95 del delta acumulado sin cero.
+
+### Tabla por ventana (ronda limpia, `encoge`)
+| Ventana | n | sin historia | LL 1X2 | ECE 1X2 | LL totales | LL BTTS | LL 1X2 sin historia |
+|---|---:|---:|---|---|---|---|---|
+| 2017-07..2021-07 | 1,813 | 1,326 | 1.0561 a 1.0355 | 0.0414 a 0.0406 | 0.6198 a 0.6208 | 0.6958 a 0.6966 | 1.0612 a 1.0389 |
+| 2021-07..2024-07 | 525 | 353 | 1.0512 a 1.0412 | 0.0434 a 0.0455 | 0.6216 a 0.6165 | 0.6966 a 0.6942 | 1.0686 a 1.0611 |
+| 2024-07..2026-11 | 675 | 469 | 1.0409 a 1.0335 | 0.0467 a 0.0425 | 0.6287 a 0.6258 | 0.7024 a 0.7002 | 1.0414 a 1.0344 |
+
+### Criterio aplicado
+Falla c en 2017-21: totales +0.00101 contra tolerancia 0.001. El resto se cumple. Delta 1X2 acumulado -0.01577, IC95 [-0.02042, -0.01125]. Una ronda limpia, 4 variantes.
+
+### Como leer el resultado
+El corte duro afecta a la mayoria: 1,326 de 1,813 partidos en 2017-21. En DEV, `elo` tuvo el mejor log-loss (1.0135 contra 1.0687), pero quedo fuera por ECE +0.00504 contra tolerancia 0.005. Mirada despues de ver resultados, NO es prueba limpia: `elo` da LL 0.9887, 0.9978 y 0.9745, delta -0.0647, IC95 [-0.07427, -0.05514], con ECE 0.0337, 0.0490 y 0.0575; empeora la calibracion en las dos ventanas recientes (+0.0056 y +0.0108). El local sigue subestimado con cualquier variante (42-43% contra 47-48% observado).
+
+### Decision
+Sin cambios en el modelo. Aplicar `encoge` o `elo` seria una excepcion que decide el usuario; la evidencia limpia siguiente son partidos futuros de 2026/27.
+
+Reproduccion: [script](../scripts/experiment_uefa_equipos_sin_historial.py).
+
 ## Actualización (2026-11-02) — evaluación offline
 
 Esta fase mide solo calidad predictiva. No evalúa ROI, no genera picks y no

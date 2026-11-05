@@ -23,6 +23,21 @@ LIMA_OFFSET = timedelta(hours=-5)
 
 LEAGUE_NAMES = {2: "Champions League", 5: "Europa League", 2286: "Conference League"}
 
+GOALS_NOTE_DEFAULT = (
+    "El modelo de goles (team_poisson) usa <code>half_life_days=540, min_matches=8</code>. Este ajuste es EXPLORATORIO, "
+    "no validado en ventanas disjuntas (ver picks_log/DIAGNOSTICO_CHAMPIONS_2.md)."
+)
+GOALS_NOTES = {
+    5: ("<b>Modelo de goles NO VALIDADO, aplicado como excepcion (2026-11-05):</b> los equipos con poca historia en la "
+        "competicion se encogen hacia su promedio en vez de usarlo directo. Mejora el log-loss 1X2 en las 3 ventanas de "
+        "prueba, pero incumplio el criterio fijado (ver picks_log/DIAGNOSTICO_EUROPA_LEAGUE_5.md). El local sigue "
+        "subestimado."),
+    2286: ("<b>Modelo de goles NO VALIDADO, aplicado como excepcion (2026-11-05):</b> los equipos con poca historia en la "
+           "competicion se encogen hacia una estimacion con un Elo de todas las competiciones. Mejora el log-loss 1X2 en "
+           "las 3 ventanas de prueba, pero empeoro la calibracion en 2023-24 (ver picks_log/DIAGNOSTICO_CONFERENCE_2286.md). "
+           "Puede dar probabilidades demasiado marcadas. El local sigue subestimado."),
+}
+
 
 def to_lima(starting_at_utc: str) -> str:
     dt = datetime.strptime(starting_at_utc[:19], "%Y-%m-%d %H:%M:%S") + LIMA_OFFSET
@@ -79,6 +94,7 @@ def main() -> None:
     predictions.sort(key=lambda m: m["starting_at"])
     duplicated = find_duplicate_1x2_groups(predictions)
     league_name = LEAGUE_NAMES.get(args.league_id, str(args.league_id))
+    goals_note = GOALS_NOTES.get(args.league_id, GOALS_NOTE_DEFAULT)
 
     cards_html = "\n".join(build_card(m, m["fixture_id"] in duplicated) for m in predictions)
 
@@ -99,13 +115,8 @@ def main() -> None:
 
   <div class="note warn">
     <b>Solo calidad predictiva -- sin cuotas, sin EV, sin picks.</b> Esta competicion no tiene filas en la
-    tabla <code>odds</code> en este plan de API (confirmado en vivo, 0/9 partidos de hoy), asi que no se
-    puede calcular ventaja real contra el mercado. El modelo de goles (team_poisson) usa
-    <code>half_life_days=540, min_matches=8</code> en vez del default de liga domestica (180/10): con el
-    default, hasta el Barcelona (275 partidos historicos en la competicion) cae a muestra ponderada 5.26 --
-    por debajo del minimo -- y TODOS los equipos colapsan al promedio de la competicion. Este ajuste es
-    EXPLORATORIO, no validado en ventanas disjuntas (ver picks_log/DIAGNOSTICO_CHAMPIONS_2.md). Corners y
-    tarjetas usan los builders genericos sin <code>own_league_position</code> (la posicion en fase de grupos
+    tabla <code>odds</code> en este plan de API, asi que no se puede calcular ventaja real contra el mercado.
+    {goals_note} Corners y tarjetas usan los builders genericos sin <code>own_league_position</code> (la posicion en fase de grupos
     no representa la tabla domestica).
   </div>
 

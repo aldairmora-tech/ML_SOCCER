@@ -148,7 +148,7 @@ def build_cards_rows(
             )
             for r in cards_target_league
             for team_id, value in ((r.home_team_id, r.home_cards), (r.away_team_id, r.away_cards))
-            if (r.fixture_id, team_id) in trailed_flags
+            if (r.fixture_id, team_id) in trailed_flags and value is not None  # sin reparto por equipo, como abajo
         ]
         trailing_by_key = {
             (f.fixture_id, f.team_id): f

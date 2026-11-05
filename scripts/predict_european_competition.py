@@ -30,7 +30,6 @@ from features.build_elo_features import build_elo_features
 from features.elo import EloConfig
 from features.goals_target import GoalsTargetRow
 from ingest.config import load_settings
-from models.baselines import TeamMeanPoisson, TeamMeanPoissonConfig
 from models.count_dispersion import estimate_alpha_method_of_moments
 from models.count_lines import build_count_matrix, derive_count_lines_from_matrix
 from models.count_model import CountFeatureRow, CountModel
@@ -42,6 +41,7 @@ from scripts.train_cards_single_league import build_cards_rows
 from scripts.train_corners_single_league import CORNERS_FEATURE_NAMES as _CORNERS_FULL_NAMES
 from scripts.train_corners_single_league import build_corners_rows
 from scripts.train_goals_single_league import to_target_rows
+from scripts.uefa_goals_model import build_goals_predictor, goals_model_name
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = REPO_ROOT / "data" / "football.duckdb"
@@ -122,9 +122,10 @@ def main() -> None:
     # sin ser un extremo arbitrario, pero NO esta validado en ventanas
     # disjuntas -- usar con el mismo criterio de "calidad, no ROI" que el
     # resto de esta liga.
-    tp_model = TeamMeanPoisson(TeamMeanPoissonConfig(half_life_days=540.0, min_matches=8.0))
-    for row in sorted(target_rows, key=lambda r: (r.starting_at, r.fixture_id)):
-        tp_model.update(row)
+    # Europa y Conference usan una excepcion no validada: ver scripts/uefa_goals_model.py.
+    goals_model = goals_model_name(args.league_id)
+    predict_goals = build_goals_predictor(conn, args.league_id, target_rows, match_date)
+    print(f"Modelo de goles: {goals_model}")
 
     # ---- corners/tarjetas: un solo ajuste de CountModel sobre TODO el
     # historial real (sin virtuales) ----
@@ -163,7 +164,7 @@ def main() -> None:
         )
         referee_canonical = resolve_referee(conn, fx["referee_id"])
 
-        pred = tp_model.predict(fx["home_team_id"], fx["away_team_id"], args.league_id, match_date)
+        pred = predict_goals(fx["home_team_id"], fx["away_team_id"])
         lines = pred.lines
 
         corners_virtual = build_corners_rows(conn, target_rows + [virtual_row], args.league_id, virtual_row=virtual_row)
@@ -191,6 +192,7 @@ def main() -> None:
             "starting_at": fx["starting_at"], "home_name": fx["home_name"], "away_name": fx["away_name"],
             "pred": {
                 "goals": {
+                    "modelo": goals_model,
                     "p_home_win": lines.p_home_win, "p_draw": lines.p_draw, "p_away_win": lines.p_away,
                     "p_btts": lines.p_btts, "total_over": lines.total_over,
                 },
