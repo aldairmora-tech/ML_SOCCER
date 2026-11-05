@@ -101,3 +101,19 @@ def test_fetch_result_pide_y_devuelve_los_detalles(monkeypatch):
     for fuente in ("lineups.details", "events", "referees", "coaches"):
         assert fuente in pedido["include"]
     assert len(result["details"]["lineups"]) == 2
+
+
+def test_fetch_result_ignora_partido_en_juego(monkeypatch):
+    scores = [{"description": d, "score": {"participant": p, "goals": 1}}
+              for d in ("1ST_HALF", "2ND_HALF") for p in ("home", "away")]
+
+    class _Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": {**_api_data(), "state": {"short_name": "INPLAY_2ND_HALF"}, "scores": scores, "statistics": []}}
+
+    monkeypatch.setattr(sync.httpx, "get", lambda *a, **k: _Resp())
+    settings = type("S", (), {"base_url": "http://x/", "api_token": "t"})()
+    assert sync.fetch_result(settings, 1) is None

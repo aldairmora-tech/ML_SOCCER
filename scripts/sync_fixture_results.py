@@ -31,6 +31,7 @@ from features.targets import regulation_goals
 from ingest.config import load_settings
 from ingest.normalize import deduplicate_event_rows
 from scripts.predict_per_league import LEAGUE_REGISTRY
+from scripts.settle_picks import FINAL_STATES
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = REPO_ROOT / "data" / "football.duckdb"
@@ -122,6 +123,8 @@ def fetch_result(settings, fixture_id: int) -> dict | None:
     r.raise_for_status()
     data = r.json().get("data", {})
     state_short = (data.get("state") or {}).get("short_name")
+    if state_short not in FINAL_STATES:
+        return None  # en juego/POST: su marcador parcial no debe quedar guardado como final
 
     scores = data.get("scores", [])
     regulation = {("home", "1ST_HALF"): None, ("away", "1ST_HALF"): None, ("home", "2ND_HALF"): None, ("away", "2ND_HALF"): None}
@@ -162,7 +165,7 @@ def repair_goals(conn, settings, league_ids: tuple, since: str, limit: int | Non
     rows = conn.execute(
         f"""
         SELECT fixture_id, home_goals, away_goals FROM fixtures
-        WHERE league_id IN ({placeholders}) AND home_goals IS NOT NULL AND starting_at >= ? AND starting_at < now()
+        WHERE league_id IN ({placeholders}) AND home_goals IS NOT NULL AND starting_at >= ? AND starting_at < (now() AT TIME ZONE 'UTC')
         ORDER BY starting_at
         """,
         list(league_ids) + [since],
@@ -204,7 +207,7 @@ def repair_stats(conn, settings, league_ids: tuple, since: str, limit: int | Non
     rows = conn.execute(
         f"""
         SELECT fixture_id FROM fixtures
-        WHERE league_id IN ({placeholders}) AND home_goals IS NOT NULL AND starting_at >= ? AND starting_at < now()
+        WHERE league_id IN ({placeholders}) AND home_goals IS NOT NULL AND starting_at >= ? AND starting_at < (now() AT TIME ZONE 'UTC')
         ORDER BY starting_at
         """,
         list(league_ids) + [since],
@@ -249,7 +252,7 @@ def repair_details(conn, settings, league_ids: tuple, since: str, limit: int | N
     rows = conn.execute(
         f"""
         SELECT fixture_id FROM fixtures f
-        WHERE league_id IN ({placeholders}) AND state_short_name IN ('FT', 'FTP', 'AET') AND starting_at >= ? AND starting_at < now()
+        WHERE league_id IN ({placeholders}) AND state_short_name IN ('FT', 'FTP', 'AET') AND starting_at >= ? AND starting_at < (now() AT TIME ZONE 'UTC')
           AND (referee_id IS NULL
                OR NOT EXISTS (SELECT 1 FROM lineups l WHERE l.fixture_id = f.fixture_id)
                OR NOT EXISTS (SELECT 1 FROM events e WHERE e.fixture_id = f.fixture_id)
@@ -316,7 +319,7 @@ def main() -> None:
     pending = conn.execute(
         f"""
         SELECT fixture_id FROM fixtures
-        WHERE league_id IN ({placeholders}) AND home_goals IS NULL AND starting_at < now()
+        WHERE league_id IN ({placeholders}) AND home_goals IS NULL AND starting_at < (now() AT TIME ZONE 'UTC')
         ORDER BY starting_at
         """,
         list(league_ids),
