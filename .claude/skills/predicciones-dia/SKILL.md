@@ -96,7 +96,8 @@ Manten visibles estas advertencias, porque el usuario decide con estos numeros:
   validada** (`scripts/uefa_goals_model.py`, `picks_log/DIAGNOSTICO_EUROPA_LEAGUE_5.md`, `picks_log/DIAGNOSTICO_CONFERENCE_2286.md`).
   Mejora el log-loss 1X2, pero incumplio el criterio. El local sigue subestimado, y en Conference las probabilidades pueden salir
   demasiado marcadas. No hay cuotas para contrastarlas.
-- En las competiciones UEFA, corners y tarjetas se entrenan en cada corrida y dieron hasta 6 puntos de diferencia entre dos corridas
-  con los mismos datos. No des importancia a diferencias pequenas en esos mercados.
+- En las competiciones UEFA, corners y tarjetas son fragiles: cambiar solo el orden de las filas de entrenamiento movio hasta 6 puntos
+  sus probabilidades (hallazgo del 5 de noviembre de 2026). Ahora la corrida es repetible, pero esa sensibilidad sigue. No des
+  importancia a diferencias pequenas en esos mercados.
 
 No uses Telegram, artifacts ni otros canales si el usuario no los pidio. Para combinadas sobre estos HTML, esta `/voletas`.

@@ -47,7 +47,7 @@ def compute_trailed_at_some_point(conn, league_id: int) -> dict[tuple[int, int],
         FROM events e
         JOIN fixtures f ON f.fixture_id = e.fixture_id
         WHERE f.league_id = ? AND e.type_id IN (14, 15, 16) AND e.minute IS NOT NULL
-        ORDER BY e.fixture_id, e.minute
+        ORDER BY e.fixture_id, e.minute, e.event_id  -- dos goles en el mismo minuto: sin desempate, cambia quien iba perdiendo
         """,
         [league_id],
     ).fetchall()

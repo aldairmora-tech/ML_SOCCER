@@ -80,3 +80,15 @@ def test_no_mira_partidos_futuros():
     # Resultado posterior a match_date en la base: no debe cambiar la prediccion.
     otro = build_goals_predictor(_db(rows + futuro), 2286, rows, NOW)(STRONG, WEAK)
     assert (base.lambda_home, base.lambda_away) == (otro.lambda_home, otro.lambda_away)
+
+
+def test_goles_en_el_mismo_minuto_se_ordenan_siempre_igual():
+    from features.build_trailing_reaction_features import compute_trailed_at_some_point
+
+    c = duckdb.connect(":memory:")
+    c.execute("CREATE TABLE fixtures (fixture_id BIGINT, league_id BIGINT, home_team_id BIGINT, away_team_id BIGINT)")
+    c.execute("CREATE TABLE events (event_id BIGINT, fixture_id BIGINT, type_id BIGINT, minute INTEGER, participant_id BIGINT)")
+    c.execute("INSERT INTO fixtures VALUES (1, 5, 10, 20)")
+    # Insertados al reves: decide event_id, no el orden fisico de las filas.
+    c.execute("INSERT INTO events VALUES (2, 1, 14, 30, 20), (1, 1, 14, 30, 10)")
+    assert compute_trailed_at_some_point(c, 5) == {(1, 10): False, (1, 20): True}

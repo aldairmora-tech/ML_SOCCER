@@ -99,6 +99,7 @@ def _fetch_fixture_rows(conn) -> list[tuple[Any, ...]]:
         LEFT JOIN fixture_statistics hr ON f.fixture_id = hr.fixture_id AND hr.type_id = ? AND hr.location = 'home'
         LEFT JOIN fixture_statistics ar ON f.fixture_id = ar.fixture_id AND ar.type_id = ? AND ar.location = 'away'
         WHERE f.state_short_name NOT IN ('AET', 'FTP')
+        ORDER BY f.starting_at, f.fixture_id  -- sin esto el orden cambia entre corridas, y LightGBM entrena distinto
         """, [yellow_type_id, yellow_type_id, red_type_id, red_type_id],
     ).fetchall()
 
