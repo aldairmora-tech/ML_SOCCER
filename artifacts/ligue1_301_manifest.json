@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2009/2010",
     "excluded_seasons": [],
-    "n_fixtures": 6182
+    "n_fixtures": 6216
   },
   "markets": {
     "goals": {
@@ -36,7 +36,7 @@
       ],
       "corners_form_half_life_days": 90.0,
       "extra_feature": "successful_passes",
-      "alpha": 0.059270144665860336,
+      "alpha": 0.059841213024456795,
       "artifact": "ligue1_301_corners_model.txt",
       "meta": "ligue1_301_corners_meta.json"
     },

@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2011",
     "excluded_seasons": [],
-    "n_fixtures": 4922
+    "n_fixtures": 4949
   },
   "markets": {
     "goals": {
@@ -35,7 +35,7 @@
       ],
       "corners_form_half_life_days": 20.0,
       "extra_feature": "successful_passes",
-      "alpha": 0.038363688743081555,
+      "alpha": 0.03834994263279207,
       "artifact": "j1league_968_corners_model.txt",
       "meta": "j1league_968_corners_meta.json"
     },

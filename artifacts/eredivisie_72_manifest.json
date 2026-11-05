@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2009/2010",
     "excluded_seasons": [],
-    "n_fixtures": 5272
+    "n_fixtures": 5311
   },
   "markets": {
     "goals": {
@@ -35,7 +35,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.04488246686448012,
+      "alpha": 0.045538336696800824,
       "artifact": "eredivisie_72_corners_model.txt",
       "meta": "eredivisie_72_corners_meta.json"
     },

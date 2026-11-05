@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2016/2017",
     "excluded_seasons": [],
-    "n_fixtures": 3406
+    "n_fixtures": 3453
   },
   "markets": {
     "goals": {
@@ -36,7 +36,7 @@
       ],
       "corners_form_half_life_days": 45.0,
       "trailing_reaction": true,
-      "alpha": 0.04892803409976244,
+      "alpha": 0.04914081759873687,
       "artifact": "ligamx_743_corners_model.txt",
       "meta": "ligamx_743_corners_meta.json"
     },

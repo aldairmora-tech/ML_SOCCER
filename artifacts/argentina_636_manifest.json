@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": null,
     "excluded_seasons": [],
-    "n_fixtures": 4812
+    "n_fixtures": 4860
   },
   "markets": {
     "goals": {
@@ -38,7 +38,7 @@
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
       "extra_feature": "accurate_crosses",
-      "alpha": 0.05261024792599455,
+      "alpha": 0.052400966296635,
       "artifact": "argentina_636_corners_model.txt",
       "meta": "argentina_636_corners_meta.json"
     },

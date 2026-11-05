@@ -71,6 +71,7 @@ SCORE_DESCRIPTIONS_CONOCIDAS = {
 REPARACIONES_DATOS = {
     datetime(2026, 11, 2, 21, 34): ("reparacion de goles inflados (--repair-goals-since 2026-09-05)", None, ()),
     datetime(2026, 11, 4, 0, 49): ("backfill de alineaciones, eventos, arbitro y DTs (--repair-details-since 2026-09-01)", "cards", ("xi_", "referee_", "trailing")),
+    datetime(2026, 11, 5, 0, 0): ("backfill de 1076 partidos ausentes del 5-sep al 27-oct, con estadisticas y detalles", None, ()),
 }
 
 # Requieren reports/66_expansion_decision.json, que no existe en el repo. Se

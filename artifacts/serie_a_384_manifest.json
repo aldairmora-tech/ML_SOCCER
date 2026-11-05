@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": null,
     "excluded_seasons": [],
-    "n_fixtures": 8038
+    "n_fixtures": 8081
   },
   "markets": {
     "goals": {
@@ -40,7 +40,7 @@
       ],
       "corners_form_half_life_days": 90.0,
       "trailing_reaction": false,
-      "alpha": 0.08299240582470108,
+      "alpha": 0.08355597940120554,
       "artifact": "serie_a_384_corners_model.txt",
       "meta": "serie_a_384_corners_meta.json"
     },

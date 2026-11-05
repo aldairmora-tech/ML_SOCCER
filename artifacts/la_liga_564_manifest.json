@@ -6,7 +6,7 @@
     "excluded_seasons": [
       "2016/2017"
     ],
-    "n_fixtures": 3481
+    "n_fixtures": 3529
   },
   "markets": {
     "goals": {
@@ -40,7 +40,7 @@
       ],
       "corners_form_half_life_days": 90.0,
       "trailing_reaction": true,
-      "alpha": 0.047410494599944224,
+      "alpha": 0.047818164926703696,
       "artifact": "la_liga_564_corners_model.txt",
       "meta": "la_liga_564_corners_meta.json"
     },

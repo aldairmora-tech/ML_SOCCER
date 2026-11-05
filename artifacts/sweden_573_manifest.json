@@ -4,7 +4,7 @@
   "data_window": {
     "min_season": "2017",
     "excluded_seasons": [],
-    "n_fixtures": 2345
+    "n_fixtures": 2378
   },
   "markets": {
     "goals": {
@@ -33,7 +33,7 @@
       ],
       "corners_form_half_life_days": 120.0,
       "trailing_reaction": false,
-      "alpha": 0.032083911959972296,
+      "alpha": 0.03189353602193776,
       "artifact": "sweden_573_corners_model.txt",
       "meta": "sweden_573_corners_meta.json"
     },
