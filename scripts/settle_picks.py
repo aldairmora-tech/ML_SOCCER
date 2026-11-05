@@ -19,12 +19,18 @@ regulares (1ST_HALF + 2ND_HALF, home + away) -- no se asume por state_id
 (no disponible en este plan via core/states, ver nota en el codigo). Si
 faltan, el fixture se deja pendiente para la proxima corrida.
 
+Un partido jugado mas de MAX_HORAS_APLAZADO despues de la hora que tenia al
+generar el pick se anula: queda en void_fixtures, fuera del ROI. Ya no es el
+partido que analizo el modelo, y las casas consultadas anulan esas apuestas
+en plazos de 12 a 48 horas (fixture 19726038: previsto el 23-oct, jugado el 4-nov).
+
 Uso:
     python scripts/settle_picks.py --date 2026-10-23
 """
 
 import argparse
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -45,6 +51,15 @@ YELLOWCARDS_TYPE_ID = 84
 # (hallazgo 2026-11-xx, fixture 19726038: POST 0-0 liquidado como derrota de
 # un pick "home" el 23-10-2026).
 FINAL_STATES = {"FT", "FTP", "AET"}
+MAX_HORAS_APLAZADO = 48
+
+
+def was_postponed(scheduled: str | None, played: str | None, max_hours: int = MAX_HORAS_APLAZADO) -> bool:
+    """True si se jugo mas de max_hours despues de lo previsto. Sin alguna de
+    las dos fechas no se puede saber, y el pick se liquida como siempre."""
+    if not scheduled or not played:
+        return False
+    return datetime.fromisoformat(played) - datetime.fromisoformat(scheduled) > timedelta(hours=max_hours)
 
 
 def fetch_result(settings, fixture_id: int) -> dict | None:
@@ -88,6 +103,7 @@ def fetch_result(settings, fixture_id: int) -> dict | None:
         "home_goals": home_goals, "away_goals": away_goals,
         "corners_home": corners_home if has_corners else None, "corners_away": corners_away if has_corners else None,
         "cards_home": cards_home if has_cards else None, "cards_away": cards_away if has_cards else None,
+        "starting_at": data.get("starting_at"),
     }
 
 
@@ -140,12 +156,22 @@ def main() -> None:
     settings = load_settings()
     fixture_ids = sorted({p["fixture_id"] for p in log["picks"]})
 
+    scheduled = {f["fixture_id"]: f.get("starting_at") for f in log.get("fixtures_evaluated", [])}
+
     settled_picks = []
     pending_fixtures = []
+    void_fixtures = []
     for fixture_id in fixture_ids:
         result = fetch_result(settings, fixture_id)
         if result is None:
             pending_fixtures.append(fixture_id)
+            continue
+        if was_postponed(scheduled.get(fixture_id), result["starting_at"]):
+            void_fixtures.append({
+                "fixture_id": fixture_id, "picks": sum(p["fixture_id"] == fixture_id for p in log["picks"]),
+                "fecha_original": scheduled[fixture_id], "fecha_jugado": result["starting_at"],
+                "motivo": f"Jugado mas de {MAX_HORAS_APLAZADO} horas despues de lo previsto: pick anulado, fuera del ROI.",
+            })
             continue
         for pick in log["picks"]:
             if pick["fixture_id"] != fixture_id:
@@ -167,6 +193,8 @@ def main() -> None:
     print(f"Picks totales en el log: {n_total}")
     print(f"Liquidados ahora: {n_settled} ({n_wins} ganados, {n_settled - n_wins} perdidos)")
     print(f"Fixtures todavia sin marcador completo: {len(pending_fixtures)} {pending_fixtures}")
+    if void_fixtures:
+        print(f"Fixtures aplazados, picks anulados: {[(v['fixture_id'], v['picks']) for v in void_fixtures]}")
     print()
     if n_settled > 0:
         print(f"Stake total: {total_stake:.1f}u | Profit: {total_profit:+.2f}u | ROI REAL (este sistema): {roi:+.2f}%")
@@ -187,7 +215,7 @@ def main() -> None:
         json.dumps({
             "date": args.date, "n_total": n_total, "n_settled": n_settled, "n_wins": n_wins,
             "total_stake": total_stake, "total_profit": total_profit, "roi_pct": roi,
-            "pending_fixtures": pending_fixtures, "settled_picks": settled_picks,
+            "pending_fixtures": pending_fixtures, "void_fixtures": void_fixtures, "settled_picks": settled_picks,
         }, indent=2, default=str),
         encoding="utf-8",
     )
