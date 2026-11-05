@@ -5,11 +5,11 @@ from scripts.auditar_salud import (
     aplicar_conocidos,
     comparar_con_anterior,
     modelos_expuestos_a_crlf,
-    partidos_ausentes,
     pick_gana,
     problemas_prediccion,
     viola_reglas,
 )
+from scripts.fixture_calendar import partidos_ausentes
 
 RESULTADO = {"home_goals": 2, "away_goals": 1, "corners_home": 6, "corners_away": 3, "cards_home": 2, "cards_away": None}
 

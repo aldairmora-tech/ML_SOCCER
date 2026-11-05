@@ -18,10 +18,17 @@ eventos, arbitro y DTs.
 Uso:
     python scripts/sync_fixture_results.py [--limit N] [--dry-run]
     python -m scripts.sync_fixture_results --repair-details-since 2026-09-01 --dry-run
+
+Antes de sincronizar compara el calendario de la API con la base y agrega los
+partidos terminados que falten. ingest_fixtures_for_date solo carga los dias en
+que se corre: asi faltaron 1,076 partidos del 5-sep al 27-oct de 2026 sin ningun
+error (hallazgo 2026-11-05). Nunca pisa una fila existente. Si el proceso estuvo
+parado mas de CATCHUP_DAYS, usa --catchup-days con los dias necesarios.
 """
 
 import argparse
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import duckdb
@@ -30,11 +37,15 @@ import httpx
 from features.targets import regulation_goals
 from ingest.config import load_settings
 from ingest.normalize import deduplicate_event_rows
-from scripts.predict_per_league import LEAGUE_REGISTRY
+from scripts.fixture_calendar import fetch_calendar, partidos_ausentes
+from scripts.predict_per_league import SYNCED_LEAGUE_IDS
 from scripts.settle_picks import FINAL_STATES
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = REPO_ROOT / "data" / "football.duckdb"
+
+CATCHUP_DAYS = 45
+CATCHUP_INCLUDE = "state;participants;referees;season"
 
 CORNERS_TYPE_ID = 34
 REDCARDS_TYPE_ID = 83
@@ -283,10 +294,64 @@ def repair_details(conn, settings, league_ids: tuple, since: str, limit: int | N
     print(f"\nTotal: agregados={totals} error={n_error}")
 
 
+def insert_missing_fixture(conn, fx: dict) -> bool:
+    """Agrega un partido terminado con goles NULL, para que el sync lo complete.
+    False si la API no trae los dos equipos. Registra equipo y temporada nuevos:
+    load_clean_fixtures hace JOIN con seasons y sin la fila lo descartaria sin avisar."""
+    participants = fx.get("participants") or []
+    home = next((p for p in participants if (p.get("meta") or {}).get("location") == "home"), None)
+    away = next((p for p in participants if (p.get("meta") or {}).get("location") == "away"), None)
+    if home is None or away is None or fx.get("placeholder"):
+        return False
+    for team in (home, away):
+        if not conn.execute("SELECT 1 FROM teams WHERE team_id = ?", [team["id"]]).fetchone():
+            conn.execute("INSERT INTO teams (team_id, name, venue_id) VALUES (?, ?, ?)",
+                         [team["id"], team.get("name"), team.get("venue_id")])
+    season = fx.get("season") or {}
+    if season and not conn.execute("SELECT 1 FROM seasons WHERE season_id = ?", [fx.get("season_id")]).fetchone():
+        conn.execute("INSERT INTO seasons (season_id, league_id, name, starting_at, ending_at, finished) VALUES (?, ?, ?, ?, ?, ?)",
+                     [fx.get("season_id"), fx.get("league_id"), season.get("name"), season.get("starting_at"),
+                      season.get("ending_at"), season.get("finished")])
+    referee_id = next((r["referee_id"] for r in fx.get("referees") or [] if r.get("type_id") == MAIN_REFEREE_TYPE_ID), None)
+    conn.execute(
+        "INSERT INTO fixtures (fixture_id, league_id, season_id, starting_at, home_team_id, away_team_id, "
+        "home_goals, away_goals, state_short_name, referee_id, venue_id, aggregate_id, is_second_leg, "
+        "neutral_venue, has_odds) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, FALSE, FALSE, ?)",
+        [fx["id"], fx.get("league_id"), fx.get("season_id"), fx.get("starting_at"), home["id"], away["id"],
+         fx["state"]["short_name"], referee_id, fx.get("venue_id"), fx.get("aggregate_id"), bool(fx.get("has_odds"))],
+    )
+    return True
+
+
+def catch_up_missing_fixtures(conn, settings, league_ids: tuple, days: int, dry_run: bool) -> int:
+    """Carga los partidos terminados de los ultimos `days` dias que la base no
+    tiene. Un fallo de la API no frena el sync: lo avisa y sigue."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    since = now - timedelta(days=days)
+    try:
+        rows = fetch_calendar(settings, since.date(), now.date(), league_ids, include=CATCHUP_INCLUDE)
+    except (httpx.HTTPError, ValueError) as exc:
+        print(f"ADVERTENCIA: no se pudo revisar el calendario ({type(exc).__name__}); pueden faltar partidos.")
+        return 0
+    # Toda la tabla, sin filtrar por fecha: un partido reprogramado sigue en la base con su fecha vieja.
+    known = {r[0] for r in conn.execute("SELECT fixture_id FROM fixtures").fetchall()}
+    missing = partidos_ausentes(rows, known, set(league_ids), now)
+    print(f"Calendario de {days} dias: {len(rows)} partidos en la API, {len(missing)} terminados que faltan en la base"
+          f"{' (dry-run)' if dry_run else ''}")
+    if dry_run or not missing:
+        return len(missing)
+    added = sum(insert_missing_fixture(conn, fx) for fx in missing)
+    if added < len(missing):
+        print(f"ADVERTENCIA: {len(missing) - added} partidos sin equipos en la API, omitidos.")
+    return added
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--catchup-days", type=int, default=CATCHUP_DAYS,
+                        help="dias de calendario a comparar con la API antes de sincronizar (0 lo desactiva)")
     parser.add_argument("--repair-goals-since", metavar="AAAA-MM-DD",
                         help="re-descarga partidos YA sincronizados desde esa fecha y corrige solo los goles "
                              "(formato nuevo de `scores`, ver features.targets.regulation_goals)")
@@ -300,7 +365,7 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = load_settings()
-    league_ids = tuple(LEAGUE_REGISTRY.keys())
+    league_ids = SYNCED_LEAGUE_IDS
     placeholders = ",".join("?" * len(league_ids))
 
     conn = duckdb.connect(str(DB_PATH), read_only=False)
@@ -316,6 +381,8 @@ def main() -> None:
         repair_details(conn, settings, league_ids, args.repair_details_since, args.limit, args.dry_run)
         conn.close()
         return
+    if args.catchup_days > 0:
+        catch_up_missing_fixtures(conn, settings, league_ids, args.catchup_days, args.dry_run)
     pending = conn.execute(
         f"""
         SELECT fixture_id FROM fixtures
@@ -335,7 +402,7 @@ def main() -> None:
         try:
             result = fetch_result(settings, fixture_id)
         except Exception as exc:  # noqa: BLE001 -- loguear y seguir con el resto
-            print(f"  [{i}/{len(pending_ids)}] fixture {fixture_id}: ERROR {exc}")
+            print(f"  [{i}/{len(pending_ids)}] fixture {fixture_id}: ERROR {type(exc).__name__}")  # el mensaje trae la URL con el token
             n_error += 1
             continue
         if result is None:

@@ -10,8 +10,8 @@ Solo inserta (fixture_id, league_id, season_id, starting_at, home_team_id,
 away_team_id, state_short_name, referee_id, has_odds) -- ninguna columna de resultado
 (goles, stats) tiene sentido para un partido que todavia no se jugo. Hace
 upsert de equipos nuevos en `teams` (team_id, name) si faltan. Restringido
-a las ligas en scripts/predict_per_league.LEAGUE_REGISTRY (las unicas con
-modelos entrenados).
+a scripts/predict_per_league.SYNCED_LEAGUE_IDS: las ligas con modelos entrenados
+mas la Champions.
 
 Uso:
     python scripts/ingest_fixtures_for_date.py --date 2026-10-24
@@ -27,7 +27,7 @@ import httpx
 
 from ingest.config import load_settings
 from scripts.lima_day import in_lima_day, utc_dates_for_lima_day
-from scripts.predict_per_league import LEAGUE_REGISTRY
+from scripts.predict_per_league import SYNCED_LEAGUE_IDS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = REPO_ROOT / "data" / "football.duckdb"
@@ -77,7 +77,7 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = load_settings()
-    league_ids = set(LEAGUE_REGISTRY)
+    league_ids = set(SYNCED_LEAGUE_IDS)
 
     raw_fixtures = [
         fx for utc_date in utc_dates_for_lima_day(args.date)
@@ -87,7 +87,7 @@ def main() -> None:
     print(f"Fixtures en {args.date} hora de Lima (API, todas las ligas del plan): {len(raw_fixtures)}")
 
     relevant = [f for f in raw_fixtures if f.get("league_id") in league_ids]
-    print(f"De esas, en nuestras {len(league_ids)} ligas entrenadas: {len(relevant)}\n")
+    print(f"De esas, en nuestras {len(league_ids)} ligas sincronizadas: {len(relevant)}\n")
 
     conn = duckdb.connect(str(DB_PATH))
     inserted = 0

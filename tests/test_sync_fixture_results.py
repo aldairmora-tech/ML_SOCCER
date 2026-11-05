@@ -117,3 +117,73 @@ def test_fetch_result_ignora_partido_en_juego(monkeypatch):
     monkeypatch.setattr(sync.httpx, "get", lambda *a, **k: _Resp())
     settings = type("S", (), {"base_url": "http://x/", "api_token": "t"})()
     assert sync.fetch_result(settings, 1) is None
+
+
+@pytest.fixture()
+def calendar_db():
+    c = duckdb.connect(":memory:")
+    c.execute("CREATE TABLE teams (team_id BIGINT, name VARCHAR, venue_id BIGINT)")
+    c.execute("CREATE TABLE seasons (season_id BIGINT, league_id BIGINT, name VARCHAR, starting_at DATE, ending_at DATE, finished BOOLEAN)")
+    c.execute("""CREATE TABLE fixtures (fixture_id BIGINT, league_id BIGINT, season_id BIGINT, starting_at TIMESTAMP, home_team_id BIGINT,
+        away_team_id BIGINT, home_goals INTEGER, away_goals INTEGER, state_short_name VARCHAR, referee_id BIGINT, venue_id BIGINT,
+        aggregate_id BIGINT, is_second_leg BOOLEAN, neutral_venue BOOLEAN, has_odds BOOLEAN)""")
+    c.execute("INSERT INTO fixtures (fixture_id, league_id, starting_at, home_goals, away_goals, state_short_name) VALUES (1, 9, '2026-10-10 14:00:00', 3, 1, 'FT')")
+    return c
+
+
+def _api_fixture(id=2, **cambios):
+    fx = {"id": id, "league_id": 9, "season_id": 77, "starting_at": "2026-10-10 14:00:00", "state": {"short_name": "FT"},
+          "participants": [{"id": 5, "name": "Local", "meta": {"location": "home"}}, {"id": 6, "name": "Visita", "meta": {"location": "away"}}],
+          "referees": [{"referee_id": 900, "type_id": 7}, {"referee_id": 901, "type_id": 6}],
+          "season": {"name": "2026/2027", "starting_at": "2026-08-01", "ending_at": "2027-05-01", "finished": False}}
+    fx.update(cambios)
+    return fx
+
+
+def _settings():
+    return type("S", (), {"base_url": "http://x/", "api_token": "t"})()
+
+
+def test_catch_up_agrega_lo_que_falta_para_que_el_sync_lo_complete(calendar_db, monkeypatch):
+    filas = [_api_fixture(1), _api_fixture(2), _api_fixture(3, state={"short_name": "ABAN"})]
+    monkeypatch.setattr(sync, "fetch_calendar", lambda *a, **k: filas)
+    assert sync.catch_up_missing_fixtures(calendar_db, _settings(), (9,), 45, False) == 1
+    # El partido que ya estaba conserva su marcador; el nuevo queda con goles NULL.
+    assert calendar_db.execute("SELECT home_goals, away_goals FROM fixtures WHERE fixture_id = 1").fetchone() == (3, 1)
+    assert calendar_db.execute("SELECT home_goals, referee_id, state_short_name FROM fixtures WHERE fixture_id = 2").fetchone() == (None, 901, "FT")
+    assert calendar_db.execute("SELECT count(*) FROM fixtures WHERE fixture_id = 3").fetchone() == (0,)
+
+
+def test_catch_up_registra_equipos_y_temporada_nuevos(calendar_db, monkeypatch):
+    monkeypatch.setattr(sync, "fetch_calendar", lambda *a, **k: [_api_fixture()])
+    sync.catch_up_missing_fixtures(calendar_db, _settings(), (9,), 45, False)
+    assert calendar_db.execute("SELECT count(*) FROM teams").fetchone() == (2,)
+    assert calendar_db.execute("SELECT name FROM seasons WHERE season_id = 77").fetchone() == ("2026/2027",)
+
+
+def test_catch_up_en_dry_run_no_escribe(calendar_db, monkeypatch):
+    monkeypatch.setattr(sync, "fetch_calendar", lambda *a, **k: [_api_fixture()])
+    assert sync.catch_up_missing_fixtures(calendar_db, _settings(), (9,), 45, True) == 1
+    assert calendar_db.execute("SELECT count(*) FROM fixtures").fetchone() == (1,)
+
+
+def test_catch_up_si_la_api_falla_no_frena_el_sync(calendar_db, monkeypatch, capsys):
+    def falla(*a, **k):
+        raise sync.httpx.ConnectError("http://x/?api_token=secreto")
+
+    monkeypatch.setattr(sync, "fetch_calendar", falla)
+    assert sync.catch_up_missing_fixtures(calendar_db, _settings(), (9,), 45, False) == 0
+    assert "secreto" not in capsys.readouterr().out
+
+
+def test_partido_sin_equipos_no_se_inserta(calendar_db, monkeypatch):
+    monkeypatch.setattr(sync, "fetch_calendar", lambda *a, **k: [_api_fixture(participants=[])])
+    assert sync.catch_up_missing_fixtures(calendar_db, _settings(), (9,), 45, False) == 0
+
+
+def test_partido_reprogramado_con_fecha_vieja_no_se_duplica(calendar_db, monkeypatch):
+    # En la base sigue con la fecha original, anterior a la ventana de catch-up.
+    calendar_db.execute("INSERT INTO fixtures (fixture_id, league_id, starting_at, state_short_name) VALUES (2, 9, '2020-01-01 14:00:00', 'POST')")
+    monkeypatch.setattr(sync, "fetch_calendar", lambda *a, **k: [_api_fixture(2)])
+    assert sync.catch_up_missing_fixtures(calendar_db, _settings(), (9,), 45, False) == 0
+    assert calendar_db.execute("SELECT count(*) FROM fixtures WHERE fixture_id = 2").fetchone() == (1,)
