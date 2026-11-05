@@ -15,7 +15,7 @@ algo en silencio es justo lo que este script existe para evitar.
 
 Uso:
     python -m scripts.auditar_salud
-    python -m scripts.auditar_salud --api       # compara una muestra contra SportMonks
+    python -m scripts.auditar_salud --api       # compara una muestra y el calendario contra SportMonks
     python -m scripts.auditar_salud --tests     # corre tambien pytest
 """
 
@@ -79,6 +79,8 @@ REPARACIONES_DATOS = {
 TESTS_CON_DEUDA = {"tests/test_predict_cli_smoke.py"}
 
 MAX_MUESTRA_EVIDENCIA = 12
+DIAS_PARTIDOS_AUSENTES = 120
+UMBRAL_PARTIDOS_AUSENTES_CRITICO = 20
 
 
 @dataclass
@@ -1036,6 +1038,72 @@ def chequear_api(ctx: Ctx, n: int) -> None:
     ctx.ok(area, "comparacion contra SportMonks", f"{consultados} partidos; estadisticas por partido: {min(stats_por_partido, default=0)}-{max(stats_por_partido, default=0)}; scores: {sorted(d for d in descripciones if d)}")
 
 
+def partidos_ausentes(api_rows: list[dict], en_base: set[int], ligas: set[int], hasta: datetime) -> list[dict]:
+    """Partidos terminados segun la API, antes de `hasta`, que la base no tiene.
+    Un abandonado o suspendido no cuenta: tampoco se usa para entrenar."""
+    corte = hasta.strftime("%Y-%m-%d %H:%M:%S")
+    return [
+        fx for fx in api_rows
+        if fx.get("league_id") in ligas and fx["id"] not in en_base and fx.get("starting_at", "") < corte
+        and (fx.get("state") or {}).get("short_name") in FINAL_STATES
+    ]
+
+
+def chequear_partidos_ausentes(ctx: Ctx, dias: int = DIAS_PARTIDOS_AUSENTES) -> None:
+    """Calendario de la API contra la base. Sin esto, 1,076 partidos jugados
+    faltaron durante dos meses sin dar error, porque un partido que nunca entro
+    no aparece como NS ni como marcador raro. El token nunca se imprime."""
+    area = "api"
+    import httpx
+
+    from ingest.config import load_settings
+    from scripts.predict_per_league import SYNCED_LEAGUE_IDS
+
+    settings = load_settings(REPO_ROOT / ".env")
+    ligas = set(SYNCED_LEAGUE_IDS)
+    hasta = ctx.ahora - timedelta(days=1)  # un partido de hoy puede no haberse cargado todavia
+    inicio = ctx.ahora - timedelta(days=dias)
+    filas, tramo = [], inicio.date()
+    while tramo <= hasta.date():
+        fin_tramo = min(tramo + timedelta(days=29), hasta.date())
+        pagina = 1
+        while True:
+            try:
+                resp = httpx.get(
+                    settings.base_url + f"football/fixtures/between/{tramo}/{fin_tramo}",
+                    params={"api_token": settings.api_token, "include": "state", "per_page": 50, "page": pagina,
+                            "filters": "fixtureLeagues:" + ",".join(map(str, sorted(ligas)))},
+                    timeout=60,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+            except httpx.HTTPStatusError as e:
+                ctx.add("api.calendario_no_disponible", "ALTO", area, f"No se pudo comparar el calendario: HTTP {e.response.status_code}", f"Tramo desde {tramo}.")
+                return
+            except (httpx.HTTPError, ValueError) as e:
+                ctx.add("api.calendario_no_disponible", "ALTO", area, f"No se pudo comparar el calendario: {type(e).__name__}", f"Tramo desde {tramo}.")
+                return
+            filas += payload.get("data") or []
+            if not (payload.get("pagination") or {}).get("has_more"):
+                break
+            pagina += 1
+        tramo = fin_tramo + timedelta(days=1)
+
+    en_base = {r[0] for r in ctx.q("SELECT fixture_id FROM fixtures WHERE starting_at >= ?", [inicio - timedelta(days=1)])}
+    ausentes = partidos_ausentes(filas, en_base, ligas, hasta)
+    if ausentes:
+        por_liga = Counter(fx["league_id"] for fx in ausentes)
+        fechas = sorted(fx["starting_at"][:10] for fx in ausentes)
+        evidencia = {"por_liga": dict(por_liga.most_common()), "primera_fecha": fechas[0], "ultima_fecha": fechas[-1],
+                     "muestra": [f"{fx['id']} {fx['starting_at'][:10]} {fx.get('name', '')}" for fx in muestra(ausentes)]}
+        ctx.add("api.partidos_ausentes", "CRITICO" if len(ausentes) >= UMBRAL_PARTIDOS_AUSENTES_CRITICO else "ALTO", area,
+                f"{len(ausentes)} partidos terminados en la API no estan en la base",
+                "Los modelos no los ven: las predicciones salen con datos incompletos, sin ningun error.", evidencia,
+                "Respaldar la base, cargarlos con sus estadisticas y detalles, y reentrenar las ligas afectadas sin filas NS.")
+    else:
+        ctx.ok(area, "calendario de la API contra la base", f"{len(filas)} partidos en {dias} dias, ninguno terminado falta")
+
+
 # ---------------------------------------------------------------------------
 # Reporte
 # ---------------------------------------------------------------------------
@@ -1124,6 +1192,7 @@ def main() -> None:
     ]
     if args.api:
         chequeos.append(("api", lambda: chequear_api(ctx, args.api_n)))
+        chequeos.append(("partidos_ausentes", lambda: chequear_partidos_ausentes(ctx)))
     if args.tests:
         chequeos.append(("tests", lambda: chequear_tests(ctx)))
     for nombre, fn in chequeos:

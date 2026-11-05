@@ -1,10 +1,11 @@
-from datetime import date
+from datetime import date, datetime
 
 from scripts.auditar_salud import (
     Hallazgo,
     aplicar_conocidos,
     comparar_con_anterior,
     modelos_expuestos_a_crlf,
+    partidos_ausentes,
     pick_gana,
     problemas_prediccion,
     viola_reglas,
@@ -79,3 +80,20 @@ def test_modelos_expuestos_a_crlf():
     assert modelos_expuestos_a_crlf("true\n", "artifacts/a.txt: text: unspecified\n")
     assert not modelos_expuestos_a_crlf("true\n", "artifacts/a.txt: text: unset\n")
     assert not modelos_expuestos_a_crlf("", "artifacts/a.txt: text: unspecified\n")
+
+
+def test_partidos_ausentes_solo_cuenta_terminados_de_nuestras_ligas():
+    hasta = datetime(2026, 11, 4)
+    def fila(id, liga=9, estado="FT", inicio="2026-10-10 14:00:00"):
+        return {"id": id, "league_id": liga, "starting_at": inicio, "state": {"short_name": estado}}
+
+    filas = [
+        fila(1),                                  # falta
+        fila(2),                                  # ya esta en la base
+        fila(3, liga=999),                        # liga que no sincronizamos
+        fila(4, estado="ABAN"),                   # abandonado
+        fila(5, estado="NS"),                     # no jugado
+        fila(6, inicio="2026-11-04 20:00:00"),    # puede no haberse cargado todavia
+        fila(7, estado="AET"),                    # falta
+    ]
+    assert [fx["id"] for fx in partidos_ausentes(filas, {2}, {9}, hasta)] == [1, 7]

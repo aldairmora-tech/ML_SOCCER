@@ -16,7 +16,7 @@ no basta con que nada truene: hay que cruzar cada dato con otra fuente y pregunt
 .venv/Scripts/python.exe -m scripts.auditar_salud --api --tests
 ```
 
-Tarda cerca de 2 minutos. Con el argumento `rapido`, omite `--api --tests`. Si la base esta bloqueada por otro proceso,
+Tarda cerca de 4 minutos, porque compara 120 dias de calendario con la API. Con el argumento `rapido`, omite `--api --tests`. Si la base esta bloqueada por otro proceso,
 dilo y espera: no la copies ni fuerces la apertura.
 
 Genera `picks_log/SALUD_<fecha>.md` y `.json`, y marca cada hallazgo como `nuevo`, `persistente` o `aceptado`.
