@@ -14,6 +14,9 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from ingest.config import load_settings
+from scripts.fixture_status import ESTADO_CSS, fetch_status, leagues_using_xi, status_chips, status_note
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PICKS_LOG_DIR = REPO_ROOT / "picks_log"
 
@@ -156,7 +159,7 @@ def build_index(predictions: list[dict]) -> str:
     )
 
 
-def build_card(match: dict, picks_for_fixture: list[dict], is_duplicated: bool) -> str:
+def build_card(match: dict, picks_for_fixture: list[dict], is_duplicated: bool, estado_html: str = "") -> str:
     g = match["pred"]["goals"]
     c = match["pred"]["corners"]["total_over"]
     k = match["pred"]["cards"]["total_over"]
@@ -204,6 +207,7 @@ def build_card(match: dict, picks_for_fixture: list[dict], is_duplicated: bool) 
     return f"""<div class="card" id="f{match['fixture_id']}">
   <div class="meta"><span>{league_name}</span><span>{hora}</span></div>
   <h2>{match['home_name']}<span class="vs">vs</span>{match['away_name']}</h2>
+  {estado_html}
   {probs_table}
   {dup_warning}
   <div class="linegrid">
@@ -241,9 +245,15 @@ def main() -> None:
         for m in predictions if m["fixture_id"] in duplicated_fixtures
     })
 
+    league_ids = {m["league_id"] for m in predictions}
+    statuses = fetch_status(load_settings(), args.date, league_ids) if predictions else {}
+    uses_xi = leagues_using_xi(league_ids)
+    estado_note = status_note(predictions, statuses, "Comandos en el skill predicciones-dia.")
+
     index_html = build_index(predictions)
     cards_html = "\n".join(
-        build_card(m, picks_by_fixture.get(m["fixture_id"], []), m["fixture_id"] in duplicated_fixtures)
+        build_card(m, picks_by_fixture.get(m["fixture_id"], []), m["fixture_id"] in duplicated_fixtures,
+                   status_chips(m, None if statuses is None else statuses.get(m["fixture_id"]), m["league_id"] in uses_xi))
         for m in predictions
     )
 
@@ -265,7 +275,7 @@ def main() -> None:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jornada {args.date}</title>
-<style>{CSS}</style>
+<style>{CSS}{ESTADO_CSS}</style>
 </head>
 <body>
 <main>
@@ -280,6 +290,8 @@ def main() -> None:
     liquidado de este sistema (29 modelos por liga) mostro corners en verde (+48.3% ROI, n=36) y
     1X2 en rojo (-59.6% ROI, n=30) -- muestra todavia chica para concluir nada en firme.
   </div>
+
+  {estado_note}
 
   {dup_note_html}
 

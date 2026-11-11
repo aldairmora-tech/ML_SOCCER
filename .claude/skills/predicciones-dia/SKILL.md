@@ -21,8 +21,7 @@ Revisa estas tres cosas, porque un error aqui no da ningun aviso despues:
 - **Partidos ya empezados.** Los scripts solo predicen partidos `NS`. Si el dia ya arranco, los que empezaron no saldran.
 - **Archivos existentes de esa fecha.** Si ya hay `predictions_<fecha>.json` o `picks_<fecha>.json`, no los sobrescribas sin
   preguntar. `picks_<fecha>.json` es el registro con el que luego se mide el ROI real, y volver a correr tambien borra de los
-  archivos los partidos que ya empezaron. Para actualizar un partido, por ejemplo al anunciarse el arbitro, usa
-  `generate_picks_per_league --date <fecha> --fixture-ids <id>`, que mezcla el resultado y no envia Telegram.
+  archivos los partidos que ya empezaron. Para actualizar un partido, por ejemplo al anunciarse el arbitro, usa la seccion 5.
 - **Telegram.** `generate_picks_per_league` envia un mensaje al terminar. Envialo solo si el usuario lo pidio. Si no lo dijo,
   preguntale antes de empezar, porque la corrida es larga y no conviene interrumpirla por eso.
 
@@ -101,3 +100,38 @@ Manten visibles estas advertencias, porque el usuario decide con estos numeros:
   importancia a diferencias pequenas en esos mercados.
 
 No uses Telegram, artifacts ni otros canales si el usuario no los pidio. Para combinadas sobre estos HTML, esta `/voletas`.
+
+Di cuantos partidos tienen arbitro anunciado y XI confirmado, a que hora se consulto, y si conviene volver a correr alguno.
+
+## 5. Corrida manual cerca del partido
+
+Cada HTML muestra en la cabecera y en cada partido el arbitro y el XI, consultados al generar ese HTML. Para refrescar solo ese
+estado, sin recalcular, vuelve a correr `build_matchday_report` o `build_uefa_report`, que tardan segundos.
+
+- **`Arbitro anunciado despues de predecir: volver a correr`:** corre los comandos de abajo con ese `fixture_id`. Cambia tarjetas y
+  sus picks.
+- **`Arbitro sin anunciar`:** tarjetas usa un valor por defecto. Revisa mas cerca del partido.
+- **`XI sin confirmar (hay uno probable)`:** la API publica titulares probables horas antes. Solo es oficial con `XI confirmado`
+  (metadata `type_id` 572 de la API).
+- **XI y modelo:** el XI se muestra para decidir a mano, pero **el modelo todavia no lo recibe en vivo**. Volver a correr por el XI
+  no cambia ninguna probabilidad. No le digas al usuario que lo hace.
+
+Para las ligas:
+
+```bash
+.venv/Scripts/python.exe -m scripts.ingest_fixtures_for_date --date <fecha>
+.venv/Scripts/python.exe -m scripts.sync_fixture_results --catchup-days 0
+.venv/Scripts/python.exe -m scripts.generate_full_predictions --date <fecha> --fixture-ids <id>
+.venv/Scripts/python.exe -m scripts.generate_picks_per_league --date <fecha> --fixture-ids <id>
+.venv/Scripts/python.exe -m scripts.build_matchday_report --date <fecha>
+```
+
+Para una competicion UEFA, que lee el arbitro directo de la API:
+
+```bash
+.venv/Scripts/python.exe -m scripts.predict_european_competition --league-id <liga> --date <fecha> --fixture-ids <id>
+.venv/Scripts/python.exe -m scripts.build_uefa_report --league-id <liga> --date <fecha>
+```
+
+`--fixture-ids` mezcla el resultado sin borrar los demas partidos, y `generate_picks_per_league` no envia Telegram en este modo. Un
+partido ya empezado no se recalcula. Di que cambio en sus probabilidades y picks.

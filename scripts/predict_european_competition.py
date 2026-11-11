@@ -97,10 +97,18 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--league-id", type=int, required=True)
     parser.add_argument("--date", required=True, help="Dia de Lima (AAAA-MM-DD)")
+    parser.add_argument("--fixture-ids", type=int, nargs="+", default=None,
+                        help="Recalcula solo estos partidos y los mezcla en el archivo existente, sin borrar los demas.")
     args = parser.parse_args()
+
+    out_path = PICKS_LOG_DIR / f"predictions_uefa_{args.league_id}_{args.date}.json"
+    if args.fixture_ids and not out_path.exists():
+        raise SystemExit(f"--fixture-ids requiere un {out_path} ya generado para mezclar.")
 
     settings = load_settings()
     fixtures = fetch_today_fixtures(settings, args.league_id, args.date)
+    if args.fixture_ids:
+        fixtures = [fx for fx in fixtures if fx["fixture_id"] in set(args.fixture_ids)]
     print(f"Partidos de hoy en liga {args.league_id}: {len(fixtures)}")
     if not fixtures:
         return
@@ -190,6 +198,7 @@ def main() -> None:
         out.append({
             "fixture_id": fx["fixture_id"], "league_id": args.league_id,
             "starting_at": fx["starting_at"], "home_name": fx["home_name"], "away_name": fx["away_name"],
+            "referee_id": fx["referee_id"],
             "pred": {
                 "goals": {
                     "modelo": goals_model,
@@ -202,7 +211,9 @@ def main() -> None:
         })
         print(f"[{fx['home_name']} vs {fx['away_name']}] 1X2 {lines.p_home_win:.1%}/{lines.p_draw:.1%}/{lines.p_away:.1%}")
 
-    out_path = PICKS_LOG_DIR / f"predictions_uefa_{args.league_id}_{args.date}.json"
+    if args.fixture_ids:
+        new_ids = {m["fixture_id"] for m in out}
+        out += [m for m in json.loads(out_path.read_text(encoding="utf-8")) if m["fixture_id"] not in new_ids]
     out_path.write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
     print(f"\nGuardado en {out_path}. SOLO probabilidades -- esta liga no tiene cuotas en este plan, no hay EV ni picks.")
 

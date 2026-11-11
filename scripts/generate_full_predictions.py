@@ -52,10 +52,18 @@ def load_fixtures(conn, date_str: str, league_ids: list[int]) -> list[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--date", required=True, help="Dia de Lima (AAAA-MM-DD)")
+    parser.add_argument("--fixture-ids", type=int, nargs="+", default=None,
+                        help="Recalcula solo estos partidos y los mezcla en el archivo existente, sin borrar los demas.")
     args = parser.parse_args()
+
+    out_path = PICKS_LOG_DIR / f"predictions_{args.date}.json"
+    if args.fixture_ids and not out_path.exists():
+        raise SystemExit(f"--fixture-ids requiere un {out_path} ya generado para mezclar.")
 
     conn = duckdb.connect(str(DB_PATH), read_only=True)
     fixtures = load_fixtures(conn, args.date, sorted(LEAGUE_REGISTRY))
+    if args.fixture_ids:
+        fixtures = [fx for fx in fixtures if fx["fixture_id"] in set(args.fixture_ids)]
     print(f"Fixtures NS para {args.date}: {len(fixtures)}\n")
 
     out = []
@@ -80,7 +88,9 @@ def main() -> None:
         print(f"[fixture {fx['fixture_id']}, liga {fx['league_id']}] {fx['home_name']} vs {fx['away_name']} -- OK", flush=True)
 
     PICKS_LOG_DIR.mkdir(exist_ok=True)
-    out_path = PICKS_LOG_DIR / f"predictions_{args.date}.json"
+    if args.fixture_ids:
+        new_ids = {m["fixture_id"] for m in out}
+        out += [m for m in json.loads(out_path.read_text(encoding="utf-8")) if m["fixture_id"] not in new_ids]
     out_path.write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
     print(f"\n{len(out)} predicciones guardadas en {out_path}")
 

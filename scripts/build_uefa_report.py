@@ -15,7 +15,9 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from ingest.config import load_settings
 from scripts.build_matchday_report import CSS, find_duplicate_1x2_groups, fmt_pct, lines_table
+from scripts.fixture_status import ESTADO_CSS, fetch_status, status_chips, status_note
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PICKS_LOG_DIR = REPO_ROOT / "picks_log"
@@ -44,7 +46,7 @@ def to_lima(starting_at_utc: str) -> str:
     return dt.strftime("%H:%M")
 
 
-def build_card(match: dict, is_duplicated: bool) -> str:
+def build_card(match: dict, is_duplicated: bool, estado_html: str = "") -> str:
     g = match["pred"]["goals"]
     c = match["pred"]["corners"]["total_over"]
     k = match["pred"]["cards"]["total_over"]
@@ -74,6 +76,7 @@ def build_card(match: dict, is_duplicated: bool) -> str:
     return f"""<div class="card" id="f{match['fixture_id']}">
   <div class="meta"><span>{hora} Lima</span></div>
   <h2>{match['home_name']}<span class="vs">vs</span>{match['away_name']}</h2>
+  {estado_html}
   {probs_table}
   {dup_warning}
   <div class="linegrid">
@@ -96,7 +99,12 @@ def main() -> None:
     league_name = LEAGUE_NAMES.get(args.league_id, str(args.league_id))
     goals_note = GOALS_NOTES.get(args.league_id, GOALS_NOTE_DEFAULT)
 
-    cards_html = "\n".join(build_card(m, m["fixture_id"] in duplicated) for m in predictions)
+    statuses = fetch_status(load_settings(), args.date, [args.league_id]) if predictions else {}
+    estado_note = status_note(predictions, statuses, "Comandos en el skill predicciones-dia.")
+    cards_html = "\n".join(
+        build_card(m, m["fixture_id"] in duplicated, status_chips(m, None if statuses is None else statuses.get(m["fixture_id"])))
+        for m in predictions
+    )
 
     html = f"""<!DOCTYPE html>
 <html lang="es">
@@ -104,7 +112,7 @@ def main() -> None:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{league_name} {args.date}</title>
-<style>{CSS}</style>
+<style>{CSS}{ESTADO_CSS}</style>
 </head>
 <body>
 <main>
@@ -119,6 +127,8 @@ def main() -> None:
     {goals_note} Corners y tarjetas usan los builders genericos sin <code>own_league_position</code> (la posicion en fase de grupos
     no representa la tabla domestica).
   </div>
+
+  {estado_note}
 
   {cards_html}
 
