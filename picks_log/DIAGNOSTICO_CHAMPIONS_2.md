@@ -1,5 +1,138 @@
 # Diagnóstico Champions League (2) — calidad predictiva
 
+## Actualización (2026-11-04) — sesgo contra el local en goles
+
+**Veredicto: no validado. El modelo no se cambia.** El sesgo existe, pero la
+corrección no pasa el criterio fijado de antemano: empeora el ECE 1X2 en
+2016-21, y eso le ocurre a las 20 variantes probadas. No hay rama ni cambios en
+`models/baselines.py` ni en `predict_european_competition.py`.
+
+### Qué se midió
+
+Walk-forward sobre `TeamMeanPoisson` 540/8, con 5,857 partidos cargados hasta
+el 3 de noviembre. Cada predicción usa solo partidos anteriores y los partidos
+con la misma hora no se ven entre sí. Los multiplicadores se aprenden como
+goles reales / goles base del pasado.
+
+La ventana DEV 2007-16 elige la variante. Se acepta solo si en las tres
+ventanas de prueba baja el log-loss 1X2 y el ECE 1X2, no empeora el log-loss de
+totales (1.5, 2.5, 3.5) ni el de ambos marcan en más de 0.001, y el IC95 del
+bootstrap pareado del delta 1X2 acumulado excluye el cero.
+
+El sesgo de partida se reproduce: con ambos equipos sobre la muestra mínima
+desde 2021, local 38.1% predicho frente a 48.8% observado (n=563).
+
+### Tabla por ventana
+
+Cada celda va de actual a variante. Menor es mejor, salvo en la última columna.
+Las variantes aplican estos multiplicadores:
+
+- **Ronda 1, `mult_pooled_exp`:** elegida en DEV; aplica el multiplicador a
+  todas las sedes.
+- **Ronda 2, `r2_grupos_estr_exp`:** elegida en DEV entre las que tratan aparte
+  las sedes neutrales. Multiplicadores por bandera y por muestra.
+- **Ronda 3, `r3_ambos_exp`:** una sola variante, sin selección. Solo corrige
+  con ambos equipos sobre la muestra mínima y sede no neutral.
+
+| Ventana | n | Variante | Log-loss 1X2 | ECE 1X2 | Log-loss totales | ECE totales | Log-loss BTTS | ECE BTTS | Local pred. / obs. (%) |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 2016-21 | 1,037 | Ronda 1 | 1.0348→1.0377 | 0.0252→0.0489 | 0.5969→0.5964 | 0.0298→0.0328 | 0.6977→0.6950 | 0.0539→0.0442 | 42.0→49.3 / 44.0 |
+| 2016-21 | 1,037 | Ronda 2 | 1.0348→1.0327 | 0.0252→0.0388 | 0.5969→0.5964 | 0.0298→0.0329 | 0.6977→0.6961 | 0.0539→0.0418 | 42.0→48.0 / 44.0 |
+| 2016-21 | 1,037 | Ronda 3 | 1.0348→1.0321 | 0.0252→0.0366 | 0.5969→0.5966 | 0.0298→0.0326 | 0.6977→0.6966 | 0.0539→0.0497 | 42.0→46.7 / 44.0 |
+| 2021-24 | 643 | Ronda 1 | 1.0253→1.0182 | 0.0427→0.0335 | 0.6162→0.6167 | 0.0159→0.0166 | 0.6936→0.6915 | 0.0614→0.0362 | 41.9→48.9 / 47.1 |
+| 2021-24 | 643 | Ronda 2 | 1.0253→1.0071 | 0.0427→0.0279 | 0.6162→0.6171 | 0.0159→0.0206 | 0.6936→0.6914 | 0.0614→0.0357 | 41.9→47.7 / 47.1 |
+| 2021-24 | 643 | Ronda 3 | 1.0253→1.0164 | 0.0427→0.0285 | 0.6162→0.6159 | 0.0159→0.0098 | 0.6936→0.6929 | 0.0614→0.0496 | 41.9→46.3 / 47.1 |
+| 2024-26 | 713 | Ronda 1 | 1.0021→0.9938 | 0.0689→0.0434 | 0.6138→0.6120 | 0.0348→0.0321 | 0.6933→0.6925 | 0.0737→0.0667 | 42.2→49.5 / 51.1 |
+| 2024-26 | 713 | Ronda 2 | 1.0021→0.9911 | 0.0689→0.0481 | 0.6138→0.6120 | 0.0348→0.0294 | 0.6933→0.6911 | 0.0737→0.0675 | 42.2→48.4 / 51.1 |
+| 2024-26 | 713 | Ronda 3 | 1.0021→0.9948 | 0.0689→0.0510 | 0.6138→0.6117 | 0.0348→0.0274 | 0.6933→0.6938 | 0.0737→0.0734 | 42.2→46.9 / 51.1 |
+
+Criterio aplicado a cada ronda:
+
+| Ronda | Log-loss 1X2 baja 3/3 | ECE 1X2 baja 3/3 | Totales y BTTS sin empeorar | Delta 1X2 acumulado (IC95) | Resultado |
+|---|---|---|---|---:|---|
+| 1 | No (sube en 2016-21) | No (2016-21) | Sí | -0.0032 [-0.0107, +0.0046] | Rechazada |
+| 2 | Sí | No (2016-21) | Sí | -0.0091 [-0.0169, -0.0014] | Rechazada |
+| 3 | Sí | No (2016-21) | Sí | -0.0058 [-0.0120, +0.0008] | Rechazada |
+
+### Cómo leer el resultado
+
+- **Las rondas 2 y 3 no son pruebas limpias.** Se agregaron después de ver la
+  ronda anterior en las mismas ventanas, así que el IC de la ronda 2 es
+  optimista.
+- **La ronda 1 no trataba aparte las sedes neutrales**, como pedía el encargo,
+  y por eso se añadió la ronda 2.
+- **El fallo en 2016-21 no es estadísticamente claro.** El delta de ECE es
+  +0.0136 en la ronda 2 (IC95 -0.0109 a +0.0301) y +0.0114 en la ronda 3 (IC95
+  -0.0151 a +0.0248). Tampoco se puede descartar como ruido, porque ninguna de
+  las 20 variantes mejora a la actual en esa ventana.
+- **No se puede culpar a la pandemia.** El local gana 44.0% antes de marzo de
+  2020 y 43.8% después. Con ambos equipos con muestra, la ronda 3 predice 49.7%
+  y se observan 44.4%: en esa ventana el multiplicador se pasa.
+- **Hay señal a favor de la dirección.** La ronda 3 también baja el log-loss 1X2
+  en 2002-07, ventana nunca mirada (1.0415→1.0149, IC95 del delta -0.0376 a
+  -0.0158, n=1,063), y en DEV. El multiplicador local es estable, cerca de 1.20
+  en todos los periodos. Los datos de 2002-07 no entran en el criterio.
+- **Los goles en tiempo extra no cambian la lectura.** Con solo partidos `FT`,
+  los deltas de la ronda 3 son casi iguales.
+
+### La localía no explica ambos marcan ni el empate
+
+Estos dos sesgos siguen con cualquier variante, así que necesitan otra causa:
+
+- **Ambos marcan:** en 2024-26 pasa de 58.6% a 58.1% predicho en la ronda 2, con
+  52.0% observado. En 2016-21 y 2021-24 también sigue alto, 3.5 a 4 puntos.
+- **Empate en 2024-26:** pasa de 24.0% a 23.3%, con 17.5% observado.
+- **Fuerzas multiplicativas (`mult_maher`):** bajan más el log-loss 1X2 y acercan
+  el empate, pero empeoran totales (0.6138→0.6197 en 2024-26). Tampoco pasan.
+
+### Sedes neutrales
+
+`neutral_venue` no significa sede neutral. `ingest/flags.py` la define como
+«la sede no es la registrada para el equipo local», con estas consecuencias:
+
+- **Falsos positivos:** Atlético en el Calderón (32 partidos, estadio anterior
+  al registrado hoy), Basel en St. Jakob-Park (36) y Ludogorets en su propio
+  estadio.
+- **Datos de sede dudosos:** Milan aparece en el Centro Sportivo Novarello.
+- **Valores recientes dudosos:** `ingest_fixtures_for_date.py` inserta `FALSE`
+  fijo, y 4 partidos de esta temporada tienen sede distinta a la registrada con
+  la bandera en falso. El script en vivo no lee esta bandera.
+- **Proxy de equipo:** los locales con bandera son más débiles según el propio
+  modelo (33-38% predicho con ambos equipos con muestra, frente a 38-39% sin
+  bandera), así que su menor localía aparente no es solo efecto de la sede.
+
+Por eso se probó una definición más estricta: bandera activa y sede nunca usada
+antes por ese local en Champions. Son 281 partidos desde 2007, e incluyen
+finales, Lisboa 2020 y reubicaciones.
+
+| Grupo | Métrica | DEV 2007-16 | 2016-21 | 2021-24 | 2024-26 |
+|---|---|---:|---:|---:|---:|
+| Sin bandera | n | 1,182 | 751 | 492 | 553 |
+| Sin bandera | Goles reales/base, local | 1.12 | 1.10 | 1.14 | 1.24 |
+| Sin bandera | Local pred. / obs. (%) | 41.9 / 51.3 | 42.3 / 44.2 | 42.5 / 50.4 | 41.7 / 52.4 |
+| Bandera, sede ya usada | n | 343 | 147 | 86 | 99 |
+| Bandera, sede ya usada | Goles reales/base, local | 1.00 | 1.05 | 0.90 | 1.03 |
+| Bandera, sede ya usada | Local pred. / obs. (%) | 40.6 / 39.7 | 38.6 / 42.2 | 37.2 / 39.5 | 42.8 / 46.5 |
+| Bandera, sede nueva | n | 107 | 75 | 47 | 52 |
+| Bandera, sede nueva | Goles reales/base, local | 1.04 | 0.74 | 0.76 | 0.95 |
+| Bandera, sede nueva | Local pred. / obs. (%) | 45.2 / 46.7 | 42.8 / 29.3 | 43.2 / 27.7 | 46.8 / 48.1 |
+
+En sede nueva con ambos equipos con muestra, no aplicar el multiplicador da
+mejor log-loss 1X2 en 3 de 4 ventanas, con muestras muy chicas (n=10, 22, 10 y
+3). Si algún día se corrige la localía, estas sedes deben quedar sin
+multiplicador y no conviene usar la bandera cruda.
+
+### Decisión
+
+- **Modelo:** sin cambios. Desde 2021 el modelo subestima al local en unos 10
+  puntos cuando ambos equipos tienen muestra. Champions sigue siendo
+  exploratoria, sin cuotas ni ROI.
+- **Siguiente evidencia:** los partidos de 2026/27 desde el 4 de noviembre aún no
+  se han usado y pueden servir de prueba limpia de `r3_ambos_exp`, aunque la
+  muestra tardará en ser útil.
+
+Reproducción: [experiment_champions_home_advantage.py](../scripts/experiment_champions_home_advantage.py).
+
 ## Actualización (2026-11-02) — evaluación offline
 
 Esta fase se limita a calidad predictiva, según la decisión del usuario. No

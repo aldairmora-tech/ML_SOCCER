@@ -1,5 +1,88 @@
 # Diagnóstico Serie B / Brasil (651) -- proceso de "arreglar liga por liga"
 
+## Actualizacion (2026-11-09) — ajuste del nivel de goles de la temporada
+
+**Veredicto: RECHAZADO.** No cambia el modelo de goles: multiplicar las lambdas por el ratio reciente de goles reales sobre esperados no mejora de forma estable los totales.
+
+### Que se midio
+Modelo de goles de produccion (team_poisson, config del manifest) en walk-forward sin mirar el futuro. Variante: lambdas × f = (A + k) / (E + k), con A y E los goles reales y esperados de la liga en los ultimos D dias. Rejilla D ∈ {60, 120, 240}, k ∈ {25, 75, 200}: 9 variantes. Datos hasta el 2026-11-08. Criterio fijado antes de abrir las pruebas en `scripts/experiment_ajuste_goles_temporada.py`: elegir en DEV, y en T1, T2 y T3 bajar el log-loss de totales (O1.5, O2.5, O3.5), no empeorar el ECE de O2.5 ni el de O3.5 en mas de 0.005 ni el log-loss 1X2 en mas de 0.001, con IC95 del bootstrap pareado del delta acumulado bajo cero.
+
+### Tabla por ventana
+| Ventana | Fechas | n | log-loss totales base → variante | ECE O2.5 | ECE O3.5 | log-loss 1X2 | sesgo goles base (esp − real) |
+|---|---|---|---|---|---|---|---|
+| DEV | 2019-05-12 a 2021-03-26 | 730 | 0.5954 → 0.5969 | 0.0298 → 0.0273 | 0.0336 → 0.0254 | 1.0789 → 1.0788 | -0.034 |
+| T1 | 2021-03-26 a 2023-02-08 | 760 | 0.5814 (no se evaluó la variante) | 0.0278 | 0.0131 | 1.0821 | -0.010 |
+| T2 | 2023-02-08 a 2024-12-23 | 760 | 0.5881 (no se evaluó la variante) | 0.0397 | 0.0045 | 1.0745 | -0.040 |
+| T3 | 2024-12-23 a 2026-11-08 | 747 | 0.5941 (no se evaluó la variante) | 0.0401 | 0.0056 | 1.0719 | -0.078 |
+
+### Criterio aplicado
+Falla el paso 1: la mejor variante en DEV (120_200, D días y k goles) no baja el log-loss de totales (+0.0015). No se abrieron las ventanas de prueba con la variante. Una sola ronda, limpia.
+
+### Como leer el resultado
+Lo motivo el post-mortem de voletas del 02-08/11: en sep-oct 2026 la base registra 2.96 goles por partido, contra 2.65-2.78 en todos los anios desde 2007. En la historia, el desvio reciente de goles de la liga no sirve para predecir el siguiente tramo: la rejilla casi siempre elige el encogimiento maximo (k = 200), es decir, casi no mover nada.
+
+### Decision
+Produccion sin cambios. El aumento de goles de 2026 queda en observacion con partidos nuevos; el mercado ya lo descuenta, asi que en voletas manda la probabilidad de mercado para los Under de goles.
+
+Reproduccion: [scripts/experiment_ajuste_goles_temporada.py](../scripts/experiment_ajuste_goles_temporada.py), salida `picks_log/experiment_ajuste_goles_temporada.json`.
+
+
+## Actualizacion (2026-11-06) — Error del modelo en rondas finales
+
+**Veredicto: RECHAZADO.** Ninguna metrica muestra un error estable en las rondas finales. Sin cambios.
+
+### Que se midio
+Modelo de produccion de esta liga, entrenado solo antes de la ronda T-7 de cada etapa. Delta = residuo en rondas T-2 a T menos residuo en T-7 a T-3. Criterio fijado en el docstring antes de correr: DEV 2021-07/2023-06, 3 ventanas anuales, signo esperado en todas, IC95 sin cero y BH q<=0.10 sobre 108 celdas (27 ligas x 4 metricas). Ronda limpia, sin variantes.
+
+### Tabla por ventana
+| Metrica | DEV | 2023-24 | 2024-25 | 2025-26 | Delta prueba (IC95) | Aprobada |
+|---|---|---|---|---|---|---|
+| goles | 0.0468 (n=60) | 0.3587 (n=30) | -0.0405 (n=30) | -0.2609 (n=30) | +0.019 [-0.3711, 0.407] | no |
+| under35 | -0.0299 (n=60) | -0.1372 (n=30) | -0.0267 (n=30) | 0.0213 (n=30) | -0.048 [-0.1577, 0.0579] | no |
+| tarjetas | 0.5352 (n=60) | -0.0141 (n=30) | -0.2625 (n=30) | 0.6402 (n=30) | +0.121 [-0.6132, 0.8908] | no |
+| corners | 0.4005 (n=60) | 0.5894 (n=30) | -0.4057 (n=30) | 0.7058 (n=30) | +0.296 [-0.6332, 1.1762] | no |
+
+Menos de 3.5, en prueba, ultimas 3 rondas frente a las 5 previas: real 0.756 vs 0.807, modelo 0.828 vs 0.831, mercado 0.765 vs 0.792. Patas del filtro de voletas: 28 con ROI -0.085 vs 15 con ROI -0.155.
+
+### Como leer el resultado
+El modelo no ve la motivacion, pero esto no prueba que la causa sea esa. El ROI del filtro tiene muestra chica y no decide nada.
+
+### Decision
+No cambia produccion. Falta confirmar con partidos futuros.
+
+Reproduccion: `scripts/experiment_fin_temporada_modelo.py`.
+
+
+## Actualizacion (2026-11-05) — Final de temporada y equipos sin meta
+
+**Veredicto: RECHAZADO contra el mercado.** Ninguna celda cumple el criterio. No cambia el modelo ni ninguna regla de picks o voletas.
+
+### Que se midio
+Partidos desde 2021-07 con rondas de la API. Residuo real menos mercado sin margen, solo esta liga. Grupos: FINAL (ultimas 3 rondas) y DISPAR (un equipo sin meta). Criterio fijado en el docstring del script antes de abrir datos: DEV 2021-07/2023-06 y 3 ventanas anuales de prueba, signo de DEV en todas, IC95 sin cero y BH q<=0.10.
+
+### Tabla por ventana
+| Grupo y mercado | DEV | 2023-24 | 2024-25 | 2025-26 | Delta prueba (IC95) |
+|---|---|---|---|---|---|
+| FINAL over25 | 0.122 (n=60) | 0.0903 (n=30) | 0.0322 (n=30) | -0.0292 (n=30) | +0.030 [-0.0743, 0.1367] |
+| FINAL favorito | 0.0392 (n=60) | 0.0164 (n=30) | -0.0672 (n=30) | 0.0165 (n=30) | -0.012 [-0.1132, 0.0931] |
+| FINAL corners | 0.0265 (n=59) | -0.0763 (n=30) | 0.0483 (n=30) | 0.1171 (n=30) | +0.030 [-0.0762, 0.1384] |
+| FINAL tarjetas | None (n=0) | None (n=0) | -0.1371 (n=29) | -0.0389 (n=22) | -0.109 [-0.2446, 0.0289] |
+| DISPAR con_meta | -0.0447 (n=7) | 0.3182 (n=10) | 0.008 (n=7) | -0.1907 (n=8) | +0.069 [-0.0915, 0.234] |
+
+Real en FINAL frente a base: goles 2.42 vs 2.16, corners 10.66 vs 10.33, tarjetas 5.04 vs 5.05. Dos equipos sin meta: solo 8 partidos en toda la historia, sin muestra.
+
+### Criterio aplicado
+Ronda limpia, una sola definicion, 9 celdas por liga. Ninguna celda de esta liga con muestra cumple.
+
+### Como leer el resultado
+La definicion usa zonas genericas (25% arriba, 20% abajo) y no cuenta a equipos ya descendidos o ya clasificados. No se evaluo el modelo de produccion, que no ve la motivacion: el mercado no deja residuo, pero el modelo podria dejarlo.
+
+### Decision
+Queda igual. Sirve solo como contexto cualitativo en una voleta. Evidencia pendiente: residuo del modelo en rondas finales.
+
+Reproduccion: `scripts/fetch_rondas_historicas.py` y `scripts/experiment_fin_temporada.py`.
+
+
 ## Resumen
 
 Backtest histórico sin leakage, validado en **3 ventanas disjuntas**

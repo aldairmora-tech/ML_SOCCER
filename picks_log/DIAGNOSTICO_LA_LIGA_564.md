@@ -1,5 +1,32 @@
 # Diagnóstico La Liga (564) -- proceso de "arreglar liga por liga"
 
+## Actualizacion (2026-11-09) — ajuste del nivel de goles de la temporada
+
+**Veredicto: RECHAZADO.** No cambia el modelo de goles: multiplicar las lambdas por el ratio reciente de goles reales sobre esperados no mejora de forma estable los totales.
+
+### Que se midio
+Modelo de goles de produccion (dixon_coles, config del manifest) en walk-forward sin mirar el futuro, reajuste semanal. Variante: lambdas × f = (A + k) / (E + k), con A y E los goles reales y esperados de la liga en los ultimos D dias. Rejilla D ∈ {60, 120, 240}, k ∈ {25, 75, 200}: 9 variantes. Datos hasta el 2026-11-08. Criterio fijado antes de abrir las pruebas en `scripts/experiment_ajuste_goles_temporada.py`.
+
+### Tabla por ventana
+| Ventana | Fechas | n | log-loss totales base → variante | ECE O2.5 | ECE O3.5 | log-loss 1X2 | sesgo goles base (esp − real) |
+|---|---|---|---|---|---|---|---|
+| DEV | 2020-08-16 a 2022-03-08 | 649 | 0.6251 → 0.6258 | 0.0642 → 0.0636 | 0.0369 → 0.0553 | 1.0196 → 1.0183 | +0.023 |
+| T1 | 2022-03-08 a 2023-09-27 | 555 | 0.6131 (no se evaluó la variante) | 0.0440 | 0.0363 | 0.9947 | -0.002 |
+| T2 | 2023-09-27 a 2025-04-18 | 625 | 0.5940 (no se evaluó la variante) | 0.0266 | 0.0411 | 0.9849 | -0.071 |
+| T3 | 2025-04-18 a 2026-11-07 | 565 | 0.5912 (no se evaluó la variante) | 0.0393 | 0.0203 | 0.9640 | -0.145 |
+
+### Criterio aplicado
+Falla el paso 1: la mejor variante en DEV (120_200) no baja el log-loss de totales (+0.0006). No se abrieron las ventanas de prueba con la variante. Una sola ronda, limpia.
+
+### Como leer el resultado
+Lo motivo el post-mortem de voletas del 02-08/11 (2.96 goles por partido en sep-oct 2026 contra 2.65-2.78 en todos los anios desde 2007). En la historia, el desvio reciente de goles de la liga no predice el siguiente tramo.
+
+### Decision
+Produccion sin cambios. El aumento de goles de 2026 queda en observacion con partidos nuevos.
+
+Reproduccion: [scripts/experiment_ajuste_goles_temporada.py](../scripts/experiment_ajuste_goles_temporada.py).
+
+
 ## Actualización (2026-11-01) -- decisión final de Corners
 
 El scan scripts/scan_no_override_leagues_corners_lines.py (2026-10-28),

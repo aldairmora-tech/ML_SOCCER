@@ -1,5 +1,32 @@
 # Diagnóstico Ligue 1 / Francia (301) -- proceso de "arreglar liga por liga"
 
+## Actualizacion (2026-11-09) — ajuste del nivel de goles de la temporada
+
+**Veredicto: RECHAZADO.** No cambia el modelo de goles: multiplicar las lambdas por el ratio reciente de goles reales sobre esperados no mejora de forma estable los totales.
+
+### Que se midio
+Modelo de goles de produccion (dixon_coles, config del manifest) en walk-forward sin mirar el futuro, reajuste semanal. Variante: lambdas × f = (A + k) / (E + k), con A y E los goles reales y esperados de la liga en los ultimos D dias. Rejilla D ∈ {60, 120, 240}, k ∈ {25, 75, 200}: 9 variantes. Datos hasta el 2026-11-08. Criterio fijado antes de abrir las pruebas en `scripts/experiment_ajuste_goles_temporada.py`: elegir en DEV, y en T1, T2 y T3 bajar el log-loss de totales (O1.5, O2.5, O3.5), no empeorar el ECE de O2.5 ni el de O3.5 en mas de 0.005 ni el log-loss 1X2 en mas de 0.001, con IC95 del bootstrap pareado del delta acumulado bajo cero.
+
+### Tabla por ventana
+| Ventana | Fechas | n | log-loss totales base → variante | ECE O2.5 | ECE O3.5 | log-loss 1X2 | sesgo goles base (esp − real) |
+|---|---|---|---|---|---|---|---|
+| DEV | 2012-08-06 a 2016-02-29 | 1418 | 0.6214 → 0.6224 | 0.0581 → 0.0510 | 0.0406 → 0.0387 | 1.0234 → 1.0233 | -0.056 |
+| T1 | 2016-02-29 a 2019-09-22 | 1302 | 0.6050 (no se evaluó la variante) | 0.0344 | 0.0224 | 1.0023 | -0.071 |
+| T2 | 2019-09-22 a 2023-04-16 | 1282 | 0.6183 (no se evaluó la variante) | 0.0338 | 0.0329 | 1.0151 | -0.069 |
+| T3 | 2023-04-16 a 2026-11-07 | 1077 | 0.6116 (no se evaluó la variante) | 0.0357 | 0.0282 | 0.9978 | -0.073 |
+
+### Criterio aplicado
+Falla el paso 1: la mejor variante en DEV (240_200, D días y k goles) no baja el log-loss de totales (+0.0009). No se abrieron las ventanas de prueba con la variante. Una sola ronda, limpia.
+
+### Como leer el resultado
+Lo motivo el post-mortem de voletas del 02-08/11: en sep-oct 2026 la base registra 2.96 goles por partido, contra 2.65-2.78 en todos los anios desde 2007. En la historia, el desvio reciente de goles de la liga no sirve para predecir el siguiente tramo: la rejilla casi siempre elige el encogimiento maximo (k = 200), es decir, casi no mover nada.
+
+### Decision
+Produccion sin cambios. El aumento de goles de 2026 queda en observacion con partidos nuevos; el mercado ya lo descuenta, asi que en voletas manda la probabilidad de mercado para los Under de goles.
+
+Reproduccion: [scripts/experiment_ajuste_goles_temporada.py](../scripts/experiment_ajuste_goles_temporada.py), salida `picks_log/experiment_ajuste_goles_temporada.json`.
+
+
 ## Actualización (2026-11-01) -- revisión de líneas y regla de selección
 
 El scan scripts/scan_all_leagues_corners_lines.py (2026-10-28) evaluó las

@@ -1,5 +1,56 @@
 # Diagnóstico MLS / Estados Unidos-Canadá (779) -- proceso de "arreglar liga por liga"
 
+## Actualizacion (2026-11-09) — ajuste del nivel de goles de la temporada
+
+**Veredicto: RECHAZADO.** No cambia el modelo de goles: multiplicar las lambdas por el ratio reciente de goles reales sobre esperados no mejora de forma estable los totales.
+
+### Que se midio
+Modelo de goles de produccion (team_poisson, config del manifest) en walk-forward sin mirar el futuro. Variante: lambdas × f = (A + k) / (E + k), con A y E los goles reales y esperados de la liga en los ultimos D dias. Rejilla D ∈ {60, 120, 240}, k ∈ {25, 75, 200}: 9 variantes. Datos hasta el 2026-11-08. Criterio fijado antes de abrir las pruebas en `scripts/experiment_ajuste_goles_temporada.py`: elegir en DEV, y en T1, T2 y T3 bajar el log-loss de totales (O1.5, O2.5, O3.5), no empeorar el ECE de O2.5 ni el de O3.5 en mas de 0.005 ni el log-loss 1X2 en mas de 0.001, con IC95 del bootstrap pareado del delta acumulado bajo cero.
+
+### Tabla por ventana
+| Ventana | Fechas | n | log-loss totales base → variante | ECE O2.5 | ECE O3.5 | log-loss 1X2 | sesgo goles base (esp − real) |
+|---|---|---|---|---|---|---|---|
+| DEV | 2019-03-04 a 2021-02-02 | 731 | 0.6106 → 0.6118 | 0.0394 → 0.0371 | 0.0201 → 0.0344 | 1.0520 → 1.0518 | +0.043 |
+| T1 | 2021-02-02 a 2023-01-05 | 960 | 0.6150 (no se evaluó la variante) | 0.0386 | 0.0285 | 1.0702 | -0.038 |
+| T2 | 2023-01-05 a 2024-12-06 | 1042 | 0.6073 (no se evaluó la variante) | 0.0361 | 0.0150 | 1.0773 | -0.052 |
+| T3 | 2024-12-06 a 2026-11-08 | 1051 | 0.6048 (no se evaluó la variante) | 0.0247 | 0.0163 | 1.0598 | -0.068 |
+
+### Criterio aplicado
+Falla el paso 1: la mejor variante en DEV (60_200, D días y k goles) no baja el log-loss de totales (+0.0012). No se abrieron las ventanas de prueba con la variante. Una sola ronda, limpia.
+
+### Como leer el resultado
+Lo motivo el post-mortem de voletas del 02-08/11: en sep-oct 2026 la base registra 2.96 goles por partido, contra 2.65-2.78 en todos los anios desde 2007. En la historia, el desvio reciente de goles de la liga no sirve para predecir el siguiente tramo: la rejilla casi siempre elige el encogimiento maximo (k = 200), es decir, casi no mover nada.
+
+### Decision
+Produccion sin cambios. El aumento de goles de 2026 queda en observacion con partidos nuevos; el mercado ya lo descuenta, asi que en voletas manda la probabilidad de mercado para los Under de goles.
+
+Reproduccion: [scripts/experiment_ajuste_goles_temporada.py](../scripts/experiment_ajuste_goles_temporada.py), salida `picks_log/experiment_ajuste_goles_temporada.json`.
+
+
+## Actualizacion (2026-11-07) — viaje y altitud del visitante frente al mercado
+
+**Veredicto: RECHAZADO en los 3 mercados.** El viaje y la altitud no agregan informacion sobre la probabilidad del mercado. Produccion no cambia.
+
+### Que se midio
+Logistica walk-forward mensual: mercado sin margen + intercepto (base) frente a base + altitud ganada, viaje o ambas. DEV 2021-22 elige una variante; pruebas 2023, 2024 y 2025-26. Exige mejorar en las 3 ventanas, IC95 del bootstrap pareado bajo cero y BH q=0.05 sobre las celdas de las 5 ligas probadas. Datos hasta el 2026-11-01. No mide si el modelo propio mejoraria con estas variables.
+
+### Tabla por ventana
+Delta de log-loss; negativo significa que la variante mejora.
+
+| Mercado | Variante | 2023 | 2024 | 2025-26 | Delta acumulado (IC95) | Veredicto |
+|---|---|---|---|---|---|---|
+| local | - | - | - | - | no gana en DEV | RECHAZADO |
+| goles | alt_gain | +0.00288 (n=359) | -0.00039 (n=409) | -0.00085 (n=603) | +0.00026 [-0.00161, +0.00212] | RECHAZADO |
+| corners | - | - | - | - | no gana en DEV | RECHAZADO |
+
+### Criterio aplicado
+Ronda limpia unica, con el criterio fijado antes de abrir las pruebas. 3 variantes por celda. Ninguna celda de esta liga cumple las 3 ventanas.
+
+### Decision
+Sin cambios. Altitud por ciudad, con coordenadas de Open-Meteo y correcciones manuales. No repetir sin datos nuevos.
+
+Reproduccion: [scripts/experiment_viaje_altitud.py](../scripts/experiment_viaje_altitud.py).
+
 ## Resumen
 
 Backtest histórico sin leakage, validado en **3 ventanas disjuntas**

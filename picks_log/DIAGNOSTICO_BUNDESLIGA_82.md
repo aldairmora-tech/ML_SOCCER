@@ -1,5 +1,58 @@
 # Diagnóstico Bundesliga (82) -- proceso de "arreglar liga por liga"
 
+## Actualizacion (2026-11-09) — ajuste del nivel de goles de la temporada
+
+**Veredicto: RECHAZADO.** No cambia el modelo de goles: multiplicar las lambdas por el ratio reciente de goles reales sobre esperados no mejora de forma estable los totales.
+
+### Que se midio
+Modelo de goles de produccion (dixon_coles_residual, config del manifest) en walk-forward sin mirar el futuro, reajuste semanal; Bundesliga sin el booster residual. Variante: lambdas × f = (A + k) / (E + k), con A y E los goles reales y esperados de la liga en los ultimos D dias. Rejilla D ∈ {60, 120, 240}, k ∈ {25, 75, 200}: 9 variantes. Datos hasta el 2026-11-08. Criterio fijado antes de abrir las pruebas en `scripts/experiment_ajuste_goles_temporada.py`: elegir en DEV, y en T1, T2 y T3 bajar el log-loss de totales (O1.5, O2.5, O3.5), no empeorar el ECE de O2.5 ni el de O3.5 en mas de 0.005 ni el log-loss 1X2 en mas de 0.001, con IC95 del bootstrap pareado del delta acumulado bajo cero.
+
+### Tabla por ventana
+| Ventana | Fechas | n | log-loss totales base → variante | ECE O2.5 | ECE O3.5 | log-loss 1X2 | sesgo goles base (esp − real) |
+|---|---|---|---|---|---|---|---|
+| DEV | 2008-08-10 a 2013-03-03 | 1438 | 0.6153 → 0.6154 | 0.0441 → 0.0424 | 0.0361 → 0.0418 | 1.0397 → 1.0398 | -0.024 |
+| T1 | 2013-03-03 a 2017-09-24 | 1368 | 0.6166 (no se evaluó la variante) | 0.0329 | 0.0275 | 0.9989 | -0.057 |
+| T2 | 2017-09-24 a 2022-04-16 | 1438 | 0.5910 (no se evaluó la variante) | 0.0321 | 0.0310 | 1.0014 | -0.107 |
+| T3 | 2022-04-16 a 2026-11-07 | 1341 | 0.5875 (no se evaluó la variante) | 0.0349 | 0.0498 | 0.9975 | -0.127 |
+
+### Criterio aplicado
+Falla el paso 1: la mejor variante en DEV (60_200, D días y k goles) no baja el log-loss de totales (+0.0001). No se abrieron las ventanas de prueba con la variante. Una sola ronda, limpia.
+
+### Como leer el resultado
+Lo motivo el post-mortem de voletas del 02-08/11: en sep-oct 2026 la base registra 2.96 goles por partido, contra 2.65-2.78 en todos los anios desde 2007. En la historia, el desvio reciente de goles de la liga no sirve para predecir el siguiente tramo: la rejilla casi siempre elige el encogimiento maximo (k = 200), es decir, casi no mover nada.
+
+### Decision
+Produccion sin cambios. El aumento de goles de 2026 queda en observacion con partidos nuevos; el mercado ya lo descuenta, asi que en voletas manda la probabilidad de mercado para los Under de goles.
+
+Reproduccion: [scripts/experiment_ajuste_goles_temporada.py](../scripts/experiment_ajuste_goles_temporada.py), salida `picks_log/experiment_ajuste_goles_temporada.json`.
+
+
+## Actualizacion (2026-11-06) — Error del modelo en rondas finales
+
+**Veredicto: NO VALIDADO, CON SENAL.** Goles, menos de 3.5 y tarjetas tienen signo estable e IC95 sin cero, pero no pasan Benjamini-Hochberg. Sin cambios; queda en observacion con datos nuevos.
+
+### Que se midio
+Modelo de produccion de esta liga, entrenado solo antes de la ronda T-7 de cada etapa. Delta = residuo en rondas T-2 a T menos residuo en T-7 a T-3. Criterio fijado en el docstring antes de correr: DEV 2021-07/2023-06, 3 ventanas anuales, signo esperado en todas, IC95 sin cero y BH q<=0.10 sobre 108 celdas (27 ligas x 4 metricas). Ronda limpia, sin variantes.
+
+### Tabla por ventana
+| Metrica | DEV | 2023-24 | 2024-25 | 2025-26 | Delta prueba (IC95) | Aprobada |
+|---|---|---|---|---|---|---|
+| goles | 0.7702 (n=54) | 0.6962 (n=27) | 0.6406 (n=27) | 0.0586 (n=27) | +0.465 [0.0085, 0.9289] | no |
+| under35 | -0.1116 (n=54) | -0.2105 (n=27) | -0.2227 (n=27) | -0.1515 (n=27) | -0.195 [-0.3289, -0.0623] | no |
+| tarjetas | 0.3128 (n=54) | -1.0745 (n=27) | -1.0947 (n=27) | -0.2974 (n=27) | -0.822 [-1.4733, -0.2103] | no |
+| corners | 0.2405 (n=54) | -0.4341 (n=26) | 0.1634 (n=25) | -0.2291 (n=27) | -0.167 [-1.1086, 0.7673] | no |
+
+Menos de 3.5, en prueba, ultimas 3 rondas frente a las 5 previas: real 0.407 vs 0.607, modelo 0.633 vs 0.638, mercado 0.549 vs 0.605. Patas del filtro de voletas: 37 con ROI -0.323 vs 45 con ROI -0.101.
+
+### Como leer el resultado
+El modelo no ve la motivacion, pero esto no prueba que la causa sea esa. El ROI del filtro tiene muestra chica y no decide nada.
+
+### Decision
+No cambia produccion. Falta confirmar con partidos futuros.
+
+Reproduccion: `scripts/experiment_fin_temporada_modelo.py`.
+
+
 ## Resumen
 
 Backtest histórico sin leakage, validado en **3 ventanas disjuntas** para

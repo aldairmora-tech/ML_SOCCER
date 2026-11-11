@@ -1,5 +1,32 @@
 # Diagnóstico Chile (663) -- proceso de "arreglar liga por liga"
 
+## Actualizacion (2026-11-09) — ajuste del nivel de goles de la temporada
+
+**Veredicto: RECHAZADO.** No cambia el modelo de goles: multiplicar las lambdas por el ratio reciente de goles reales sobre esperados no mejora de forma estable los totales.
+
+### Que se midio
+Modelo de goles de produccion (team_poisson, config del manifest) en walk-forward sin mirar el futuro. Variante: lambdas × f = (A + k) / (E + k), con A y E los goles reales y esperados de la liga en los ultimos D dias. Rejilla D ∈ {60, 120, 240}, k ∈ {25, 75, 200}: 9 variantes. Datos hasta el 2026-11-08. Criterio fijado antes de abrir las pruebas en `scripts/experiment_ajuste_goles_temporada.py`: elegir en DEV, y en T1, T2 y T3 bajar el log-loss de totales (O1.5, O2.5, O3.5), no empeorar el ECE de O2.5 ni el de O3.5 en mas de 0.005 ni el log-loss 1X2 en mas de 0.001, con IC95 del bootstrap pareado del delta acumulado bajo cero.
+
+### Tabla por ventana
+| Ventana | Fechas | n | log-loss totales base → variante | ECE O2.5 | ECE O3.5 | log-loss 1X2 | sesgo goles base (esp − real) |
+|---|---|---|---|---|---|---|---|
+| DEV | 2020-02-02 a 2021-10-12 | 492 | 0.6132 → 0.6130 | 0.0117 → 0.0299 | 0.0231 → 0.0440 | 1.0910 → 1.0899 | +0.061 |
+| T1 | 2021-10-12 a 2023-06-21 | 428 | 0.6286 → 0.6297 | 0.0368 → 0.0578 | 0.0522 → 0.0336 | 1.0772 → 1.0775 | -0.001 |
+| T2 | 2023-06-21 a 2025-02-28 | 378 | 0.6140 → 0.6137 | 0.0525 → 0.0463 | 0.0141 → 0.0111 | 1.0539 → 1.0539 | -0.085 |
+| T3 | 2025-02-28 a 2026-11-07 | 431 | 0.6294 → 0.6306 | 0.0408 → 0.0354 | 0.0299 → 0.0593 | 1.0404 → 1.0406 | -0.064 |
+
+### Criterio aplicado
+Variante elegida en DEV: 60_200 (delta DEV -0.0002). T1: delta +0.0011, no cumple; T2: delta -0.0004, cumple; T3: delta +0.0012, no cumple. IC95 del delta acumulado: [-0.0013, +0.0027] (no queda entero bajo cero). Una sola ronda, limpia.
+
+### Como leer el resultado
+Lo motivo el post-mortem de voletas del 02-08/11: en sep-oct 2026 la base registra 2.96 goles por partido, contra 2.65-2.78 en todos los anios desde 2007. Desde agosto 2026 (fuera del criterio), el sesgo del modelo base es -0.09 goles por partido y con la variante +0.01. En la historia, el desvio reciente de goles de la liga no sirve para predecir el siguiente tramo: la rejilla casi siempre elige el encogimiento maximo (k = 200), es decir, casi no mover nada.
+
+### Decision
+Produccion sin cambios. El aumento de goles de 2026 queda en observacion con partidos nuevos; el mercado ya lo descuenta, asi que en voletas manda la probabilidad de mercado para los Under de goles.
+
+Reproduccion: [scripts/experiment_ajuste_goles_temporada.py](../scripts/experiment_ajuste_goles_temporada.py), salida `picks_log/experiment_ajuste_goles_temporada.json`.
+
+
 ## Resumen
 
 Backtest histórico sin leakage, validado en **3 ventanas disjuntas**

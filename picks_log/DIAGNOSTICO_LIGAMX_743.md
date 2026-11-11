@@ -1,5 +1,56 @@
 # Diagnóstico Liga MX / México (743) -- proceso de "arreglar liga por liga"
 
+## Actualizacion (2026-11-09) — ajuste del nivel de goles de la temporada
+
+**Veredicto: RECHAZADO.** No cambia el modelo de goles: multiplicar las lambdas por el ratio reciente de goles reales sobre esperados no mejora de forma estable los totales.
+
+### Que se midio
+Modelo de goles de produccion (dixon_coles, config del manifest) en walk-forward sin mirar el futuro, reajuste semanal. Variante: lambdas × f = (A + k) / (E + k), con A y E los goles reales y esperados de la liga en los ultimos D dias. Rejilla D ∈ {60, 120, 240}, k ∈ {25, 75, 200}: 9 variantes. Datos hasta el 2026-11-08. Criterio fijado antes de abrir las pruebas en `scripts/experiment_ajuste_goles_temporada.py`: elegir en DEV, y en T1, T2 y T3 bajar el log-loss de totales (O1.5, O2.5, O3.5), no empeorar el ECE de O2.5 ni el de O3.5 en mas de 0.005 ni el log-loss 1X2 en mas de 0.001, con IC95 del bootstrap pareado del delta acumulado bajo cero.
+
+### Tabla por ventana
+| Ventana | Fechas | n | log-loss totales base → variante | ECE O2.5 | ECE O3.5 | log-loss 1X2 | sesgo goles base (esp − real) |
+|---|---|---|---|---|---|---|---|
+| DEV | 2019-07-22 a 2021-05-18 | 602 | 0.6216 → 0.6164 | 0.0299 → 0.0295 | 0.0612 → 0.0393 | 1.0450 → 1.0470 | -0.034 |
+| T1 | 2021-05-18 a 2023-03-16 | 615 | 0.6062 → 0.6020 | 0.0109 → 0.0219 | 0.0180 → 0.0225 | 1.0502 → 1.0492 | +0.023 |
+| T2 | 2023-03-16 a 2025-01-10 | 584 | 0.6160 → 0.6172 | 0.0515 → 0.0526 | 0.0401 → 0.0294 | 1.0272 → 1.0273 | -0.179 |
+| T3 | 2025-01-10 a 2026-11-08 | 648 | 0.6212 → 0.6195 | 0.0598 → 0.0490 | 0.0466 → 0.0563 | 1.0257 → 1.0254 | -0.234 |
+
+### Criterio aplicado
+Variante elegida en DEV: 120_75 (delta DEV -0.0051). T1: delta -0.0043, cumple; T2: delta +0.0011, no cumple; T3: delta -0.0017, cumple. IC95 del delta acumulado: [-0.0049, +0.0016] (no queda entero bajo cero). Una sola ronda, limpia.
+
+### Como leer el resultado
+Lo motivo el post-mortem de voletas del 02-08/11: en sep-oct 2026 la base registra 2.96 goles por partido, contra 2.65-2.78 en todos los anios desde 2007. Desde agosto 2026 (fuera del criterio), el sesgo del modelo base es -0.38 goles por partido y con la variante -0.22. En la historia, el desvio reciente de goles de la liga no sirve para predecir el siguiente tramo: la rejilla casi siempre elige el encogimiento maximo (k = 200), es decir, casi no mover nada.
+
+### Decision
+Produccion sin cambios. El aumento de goles de 2026 queda en observacion con partidos nuevos; el mercado ya lo descuenta, asi que en voletas manda la probabilidad de mercado para los Under de goles.
+
+Reproduccion: [scripts/experiment_ajuste_goles_temporada.py](../scripts/experiment_ajuste_goles_temporada.py), salida `picks_log/experiment_ajuste_goles_temporada.json`.
+
+
+## Actualizacion (2026-11-07) — viaje y altitud del visitante frente al mercado
+
+**Veredicto: RECHAZADO en los 3 mercados.** El viaje y la altitud no agregan informacion sobre la probabilidad del mercado. Produccion no cambia.
+
+### Que se midio
+Logistica walk-forward mensual: mercado sin margen + intercepto (base) frente a base + altitud ganada, viaje o ambas. DEV 2021-22 elige una variante; pruebas 2023, 2024 y 2025-26. Exige mejorar en las 3 ventanas, IC95 del bootstrap pareado bajo cero y BH q=0.05 sobre las celdas de las 5 ligas probadas. Datos hasta el 2026-11-01. No mide si el modelo propio mejoraria con estas variables.
+
+### Tabla por ventana
+Delta de log-loss; negativo significa que la variante mejora.
+
+| Mercado | Variante | 2023 | 2024 | 2025-26 | Delta acumulado (IC95) | Veredicto |
+|---|---|---|---|---|---|---|
+| local | - | - | - | - | no gana en DEV | RECHAZADO |
+| goles | ambas | +0.00200 (n=288) | +0.00378 (n=336) | +0.00057 (n=547) | +0.00184 [-0.00016, +0.00389] | RECHAZADO |
+| corners | alt_gain | +0.00354 (n=293) | -0.00132 (n=335) | +0.00123 (n=549) | +0.00108 [-0.00034, +0.00248] | RECHAZADO |
+
+### Criterio aplicado
+Ronda limpia unica, con el criterio fijado antes de abrir las pruebas. 3 variantes por celda. Ninguna celda de esta liga cumple las 3 ventanas.
+
+### Decision
+Sin cambios. Altitud por ciudad, con coordenadas de Open-Meteo y correcciones manuales. No repetir sin datos nuevos.
+
+Reproduccion: [scripts/experiment_viaje_altitud.py](../scripts/experiment_viaje_altitud.py).
+
 ## Actualización (2026-11-01) -- revisión de líneas y regla de selección
 
 Se ejecutó scripts/scan_all_leagues_corners_lines.py para el lado Under
