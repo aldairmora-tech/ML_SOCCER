@@ -15,4 +15,8 @@ collect_ignore = [
     "test_league_config.py",
     "test_picks_correlation.py",
     "test_shared_odds_reader_usage.py",
+    # scripts/predict.py (pipeline compartido viejo) importa league_config, que exige ese mismo json. Produccion no lo usa:
+    # el flujo diario va por predict_per_league / generate_full_predictions. Se agrego el 2026-11-11, cuando se confirmo
+    # que ni el json ni su script existen en el disco, en git ni en otra carpeta del usuario.
+    "test_predict_cli_smoke.py",
 ]
