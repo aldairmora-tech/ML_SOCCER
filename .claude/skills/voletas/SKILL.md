@@ -322,8 +322,11 @@ y consulta los marcadores con `fetch_result` de `scripts/settle_picks.py` para m
   para medir si las alertas se sostienen;
 - final contra solo modelo a cuota de cierre (`acumulado_a_cierre` en `voletas_rendimiento.json`), solo en fechas con ambas versiones. Es una
   medida de comparación, no ganancia: el usuario no juega a esa cuota;
-- aporte por categoría (`acumulado_cambios`): lo que dieron las patas agregadas menos lo que habrían dado las quitadas, a 1u plana y cuota de
-  cierre. Positivo significa que ese tipo de contexto sumó. Solo mide patas con cierre (`*_con_cierre`, `sin_cierre`): la API no cotiza todas las
+- aporte por categoría (`acumulado_cambios`), a 1u plana y cuota de cierre, contra una base del mismo día: cada quitada contra el ROI medio
+  por pata de las que se jugaron, y cada agregada contra el ROI medio por pata de las que proponía el modelo (`cambios.base` en la
+  liquidación). Positivo significa que ese tipo de contexto sumó; si quitar o agregar no cambia nada, da 0. `aporte_vs_cero` es la medida
+  vieja (quitadas contra no apostar): sale positiva casi siempre porque toda pata a cierre pierde el margen, no la uses para decidir.
+  `*_vs_base` dice cuántas patas tuvieron base ese día. Solo mide patas con cierre (`*_con_cierre`, `sin_cierre`): la API no cotiza todas las
   líneas ni las competiciones UEFA, así que di cuántas quedaron fuera. Con pocas patas es ruido, y la regla de oro sigue valiendo: dilo;
 - acumulado de todas las fechas y qué falta para sacar conclusiones.
 

@@ -1,7 +1,7 @@
 import pytest
 
 from scripts.settle_voletas import (acumular_a_cierre, acumular_cambios, faltantes_registro, faltas_criterio, medir_cambios,
-                                    rendimiento_a_cierre, resumir_cambios)
+                                    rendimiento_a_cierre, resumir_cambios, roi_por_pata)
 
 
 def _f(nombre, impacto):
@@ -66,7 +66,40 @@ def test_aporte_resta_lo_que_daban_las_quitadas():
     results = {2: _res(1, 0), 3: _res(1, 0), 4: _res(3, 1)}
     filas = medir_cambios(_cand(_leg(1), _leg(3)), final, results)
     assert resumir_cambios(filas)["bajas"] == {"quitadas": 2, "quitadas_acertaron": 1, "quitadas_con_cierre": 2, "profit_quitadas": -0.5,
-                                               "agregadas": 1, "agregadas_acertaron": 1, "agregadas_con_cierre": 1, "profit_agregadas": 1.0, "aporte": 1.5}
+                                               "agregadas": 1, "agregadas_acertaron": 1, "agregadas_con_cierre": 1, "profit_agregadas": 1.0,
+                                               "quitadas_vs_base": 0, "agregadas_vs_base": 0, "aporte": 0.0, "aporte_vs_cero": 1.5}
+
+
+def test_aporte_compara_contra_la_base_del_dia():
+    # quitadas -1 y +0.5 contra jugadas a -0.10 por pata: (-0.1 - -1) + (-0.1 - 0.5) = 0.3
+    # agregada +1.0 contra modelo a -0.05 por pata: 1.05
+    filas = [{"accion": "quitada", "categoria": "c", "acierto": False, "profit_a_cierre": -1.0},
+             {"accion": "quitada", "categoria": "c", "acierto": True, "profit_a_cierre": 0.5},
+             {"accion": "agregada", "categoria": "c", "acierto": True, "profit_a_cierre": 1.0}]
+    cat = resumir_cambios(filas, base_quitadas=-0.10, base_agregadas=-0.05)["c"]
+    assert cat["aporte"] == pytest.approx(1.35)
+    assert cat["aporte_vs_cero"] == pytest.approx(1.5)
+    assert (cat["quitadas_vs_base"], cat["agregadas_vs_base"]) == (2, 1)
+
+
+def test_quitar_patas_iguales_a_las_jugadas_no_aporta():
+    # Antes, descartar patas que pierden el margen como todas daba aporte positivo. Contra la base da 0.
+    filas = [{"accion": "quitada", "categoria": "c", "acierto": a, "profit_a_cierre": p} for a, p in ((True, 0.4), (False, -1.0))]
+    cat = resumir_cambios(filas, base_quitadas=-0.3)["c"]
+    assert cat["aporte"] == pytest.approx(0.0)
+    assert cat["aporte_vs_cero"] == pytest.approx(0.6)
+
+
+def test_roi_por_pata_ignora_patas_sin_resultado_o_cierre():
+    assert roi_por_pata([(True, 1.5), (False, 2.0), (None, 1.8), (True, None)]) == pytest.approx(-0.25)
+    assert roi_por_pata([(None, 1.5)]) is None
+
+
+def test_acumulado_suma_categorias_con_campos_nuevos_y_viejos():
+    viejo = {"quitadas": 1, "aporte": 1.0}
+    nuevo = {"quitadas": 2, "aporte": 0.5, "quitadas_vs_base": 2}
+    out = acumular_cambios({"a": {"cambios": {"c": viejo}}, "b": {"cambios": {"c": nuevo}}})["c"]
+    assert out == {"quitadas": 3, "aporte": 1.5, "quitadas_vs_base": 2}
 
 
 def test_pata_del_modelo_sin_descarte_cuenta_como_sin_motivo():

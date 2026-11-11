@@ -241,22 +241,45 @@ def medir_cambios(cand: dict | None, final: dict, results: dict[int, dict | None
     return rows
 
 
-def resumir_cambios(rows: list[dict]) -> dict:
-    """Aporte = lo que dieron las agregadas menos lo que habrian dado las quitadas.
+def roi_por_pata(pares: list[tuple[bool | None, float | None]]) -> float | None:
+    """ROI medio a 1u y cuota de cierre de patas (acierto, cierre); ignora las que no tienen ambos."""
+    profits = [(c - 1 if a else -1.0) for a, c in pares if a is not None and c]
+    return round(sum(profits) / len(profits), 4) if profits else None
+
+
+def patas_con_resultado(settled: list[dict], legs_lookup) -> list[tuple[bool | None, float | None]]:
+    return [(o, legs_lookup(x).get("cierre")) for v in settled for x, o in zip(v["patas"], v["resultado_patas"])]
+
+
+def resumir_cambios(rows: list[dict], base_quitadas: float | None = None, base_agregadas: float | None = None) -> dict:
+    """Aporte de cada categoria contra una base del mismo dia, a 1u y cuota de cierre:
+      - quitada: ROI medio de las patas que se jugaron (final) menos lo que dio la quitada;
+      - agregada: lo que dio la agregada menos el ROI medio de las patas que proponia el modelo (preliminar).
+    Si quitar o agregar no cambia nada, el aporte esperado es 0. aporte_vs_cero es la medida anterior (quitadas contra
+    no apostar): sale positiva casi siempre porque toda pata a cierre pierde el margen, por eso ya no decide nada.
+    Sin base del dia esa parte queda fuera y *_vs_base dice cuantas patas entraron.
     Solo mide las patas con cierre, y *_con_cierre dice cuantas son: la API no cotiza todas las lineas ni UEFA."""
     out: dict[str, dict] = {}
     for row in rows:
         cat = out.setdefault(row["categoria"], {"quitadas": 0, "quitadas_acertaron": 0, "quitadas_con_cierre": 0, "profit_quitadas": 0.0,
-                                                "agregadas": 0, "agregadas_acertaron": 0, "agregadas_con_cierre": 0, "profit_agregadas": 0.0})
+                                                "agregadas": 0, "agregadas_acertaron": 0, "agregadas_con_cierre": 0, "profit_agregadas": 0.0,
+                                                "quitadas_vs_base": 0, "agregadas_vs_base": 0, "aporte": 0.0})
         tipo = "quitadas" if row["accion"] == "quitada" else "agregadas"
         if row["acierto"] is None:
             continue
         cat[tipo] += 1
         cat[f"{tipo}_acertaron"] += row["acierto"]
-        cat[f"{tipo}_con_cierre"] += row["profit_a_cierre"] is not None
-        cat[f"profit_{tipo}"] = round(cat[f"profit_{tipo}"] + (row["profit_a_cierre"] or 0.0), 3)
+        profit = row["profit_a_cierre"]
+        if profit is None:
+            continue
+        cat[f"{tipo}_con_cierre"] += 1
+        cat[f"profit_{tipo}"] = round(cat[f"profit_{tipo}"] + profit, 3)
+        base = base_quitadas if tipo == "quitadas" else base_agregadas
+        if base is not None:
+            cat[f"{tipo}_vs_base"] += 1
+            cat["aporte"] = round(cat["aporte"] + (base - profit if tipo == "quitadas" else profit - base), 3)
     for cat in out.values():
-        cat["aporte"] = round(cat["profit_agregadas"] - cat["profit_quitadas"], 3)
+        cat["aporte_vs_cero"] = round(cat["profit_agregadas"] - cat["profit_quitadas"], 3)
     return out
 
 
@@ -264,9 +287,9 @@ def acumular_cambios(por_fecha: dict) -> dict:
     total: dict[str, dict] = {}
     for dia in por_fecha.values():
         for name, cat in dia.get("cambios", {}).items():
-            acc = total.setdefault(name, dict.fromkeys(cat, 0))
+            acc = total.setdefault(name, {})
             for k, v in cat.items():
-                acc[k] = round(acc[k] + v, 3)
+                acc[k] = round(acc.get(k, 0) + v, 3)
     return total
 
 
@@ -315,18 +338,23 @@ def main() -> None:
 
     report = {"fecha": args.date}
     odds_cache: dict[int, list] = {}
+    base_modelo = base_jugadas = None
     if cand:
         legs = [{"patas": [cand["patas"][i] for v in cand["voletas_preliminares"] for i in v["patas"]]}]
         agregar_cierres(legs, [], results, odds_cache)
         s, summary = settle_voletas(cand["voletas_preliminares"], lambda i: cand["patas"][i], results)
         report["preliminar"] = {"resumen": summary, "a_cierre": rendimiento_a_cierre(s, lambda i: cand["patas"][i]), "voletas": s}
+        base_modelo = roi_por_pata(patas_con_resultado(s, lambda i: cand["patas"][i]))
     if final:
         descartes = final.get("descartadas", [])
         cierre = agregar_cierres(final["voletas"], descartes, results, odds_cache)
         s, summary = settle_voletas(final["voletas"], lambda p: p, results)
         report["final"] = {"resumen": summary | cierre, "a_cierre": rendimiento_a_cierre(s, lambda p: p), "voletas": s, "descartes_con_cierre": descartes}
+        base_jugadas = roi_por_pata(patas_con_resultado(s, lambda p: p))
         cambios = medir_cambios(cand, final, results)
-        report["cambios"] = {"detalle": cambios, "por_categoria": resumir_cambios(cambios), "faltantes": faltantes_registro(cand, final)}
+        report["cambios"] = {"detalle": cambios, "por_categoria": resumir_cambios(cambios, base_jugadas, base_modelo),
+                             "base": {"roi_pata_jugadas": base_jugadas, "roi_pata_modelo": base_modelo},
+                             "faltantes": faltantes_registro(cand, final)}
 
     (PICKS_LOG_DIR / f"voletas_liquidacion_{args.date}.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
@@ -359,9 +387,13 @@ def main() -> None:
         if f"acumulado_{k}" in history:
             print(f"  acumulado: {history[f'acumulado_{k}']}")
     if "cambios" in report:
+        b = report["cambios"]["base"]
+        fmt = lambda x: "sin dato" if x is None else f"{x:+.1%}"
+        print(f"  base del dia por pata a cierre: jugadas {fmt(b['roi_pata_jugadas'])}, modelo {fmt(b['roi_pata_modelo'])}")
         for name, cat in sorted(report["cambios"]["por_categoria"].items()):
             print(f"  {name}: quitadas {cat['quitadas_acertaron']}/{cat['quitadas']} acertaron ({cat['profit_quitadas']:+.2f}u en {cat['quitadas_con_cierre']} con cierre), "
-                  f"agregadas {cat['agregadas_acertaron']}/{cat['agregadas']} ({cat['profit_agregadas']:+.2f}u en {cat['agregadas_con_cierre']}), aporte {cat['aporte']:+.2f}u")
+                  f"agregadas {cat['agregadas_acertaron']}/{cat['agregadas']} ({cat['profit_agregadas']:+.2f}u en {cat['agregadas_con_cierre']}), "
+                  f"aporte vs base {cat['aporte']:+.2f}u ({cat['quitadas_vs_base'] + cat['agregadas_vs_base']} patas)")
         for f in report["cambios"]["faltantes"]:
             print(f"  FALTA: {f}")
     if "final" in report:
