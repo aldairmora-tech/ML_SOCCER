@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from scripts.revisar_patas_voleta import longest_gap_days, review_market
+from scripts.revisar_patas_voleta import longest_gap_days, review_market, tecnico_nuevo
 
 
 def _ou(book, over, under, line="3.5", market=80):
@@ -47,3 +47,63 @@ def test_hueco_de_datos_se_mide_hasta_el_partido():
     fechas = [datetime(2026, 8, 20), datetime(2026, 9, 19), datetime(2026, 10, 24), datetime(2026, 10, 31)]
     assert longest_gap_days(fechas, kickoff) == 35
     assert longest_gap_days([], kickoff) == 90
+
+
+def test_fetch_team_finished_ignora_partido_anterior_al_inicio_de_la_ventana(monkeypatch):
+    """La API filtra por dia. Un partido del dia de inicio, antes de esa hora, no cuenta (falsa alerta del 6 nov 2026)."""
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from scripts import revisar_patas_voleta as rpv
+
+    league_id = next(iter(rpv.SYNCED_LEAGUE_IDS))
+    fixtures = [
+        {"id": 1, "league_id": league_id, "starting_at": "2026-08-08 17:45:00", "name": "Antes", "state": {"short_name": "FT"}},
+        {"id": 2, "league_id": league_id, "starting_at": "2026-08-08 22:30:00", "name": "Dentro", "state": {"short_name": "FT"}},
+    ]
+    response = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"data": fixtures, "pagination": {"has_more": False}})
+    monkeypatch.setattr(rpv.httpx, "get", lambda *args, **kwargs: response)
+
+    found = rpv.fetch_team_finished(
+        SimpleNamespace(base_url="https://example.test/", api_token="x"), 7, datetime(2026, 8, 8, 22, 15), datetime(2026, 11, 6, 22, 15)
+    )
+
+    assert list(found) == [2]
+
+
+def test_tecnico_nuevo_cuenta_tres_partidos_con_este():
+    from scripts.revisar_patas_voleta import tecnico_nuevo
+
+    assert tecnico_nuevo([1, 1, 1], 2) is True  # debut
+    assert tecnico_nuevo([2, 1, 1], 2) is True  # segundo partido
+    assert tecnico_nuevo([2, 2, 1], 2) is True  # tercer partido
+    assert tecnico_nuevo([2, 2, 2], 2) is False
+    assert tecnico_nuevo([2, 2, 1], None) is True  # sin tecnico publicado: mira los 3 previos
+    assert tecnico_nuevo([2, 2, 2], None) is False
+    assert tecnico_nuevo([], 2) is False
+
+
+def test_cuota_muy_alta_y_corners_final():
+    from scripts.revisar_patas_voleta import corners_over_final, cuota_muy_alta
+
+    assert cuota_muy_alta(1.70, 0.70) is True
+    assert cuota_muy_alta(1.47, 0.71) is False
+    assert cuota_muy_alta(None, 0.71) is False
+    over = {"mercado": "corners_total", "seleccion": "over"}
+    assert corners_over_final(over, {"ronda": 36, "total": 38}) is True
+    assert corners_over_final(over, {"ronda": 35, "total": 38}) is False
+    assert corners_over_final(over, None) is None
+    assert corners_over_final({"mercado": "goals_total", "seleccion": "under"}, None) is False
+
+
+def test_suplente_de_un_partido_no_hace_nuevo_al_titular():
+    assert tecnico_nuevo([1, 9, 1, 1, 1], 1) is False
+
+
+def test_tecnico_que_llega_es_nuevo():
+    assert tecnico_nuevo([2, 9, 9, 9, 9], 2) is True
+    assert tecnico_nuevo([9, 9, 9, 9], 2) is True
+
+
+def test_mismo_tecnico_no_es_nuevo():
+    assert tecnico_nuevo([1, 1, 1, 1], 1) is False

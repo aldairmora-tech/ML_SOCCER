@@ -23,6 +23,7 @@ import argparse
 import json
 import sys
 from datetime import datetime, timedelta
+from math import prod
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -34,12 +35,17 @@ from ingest.config import load_settings
 from scripts.build_voletas import (
     DB_PATH, PICKS_LOG_DIR, SINGLE_BOOK_MARKETS, aggregate, fetch_extra_odds, market_prob, normalize_quotes,
 )
+from features.cards_target import build_cards_target
+from scripts.fixture_status import fetch_status
 from scripts.predict_per_league import SYNCED_LEAGUE_IDS
+from scripts.previa_datos import referee_summary
+from scripts.probabilidad_realista import cargar_perfil, probabilidad_realista
 
 GAP_ALERTA = 0.09
 MAX_DIAS_SIN_PARTIDO = 21  # solo si la API no responde: mas largo que un paron de selecciones
 VENTANA_DIAS = 90
 FINAL_STATES = {"FT", "AET", "FTP"}
+CUOTA_ALTA = 1.15
 MIN_CASAS = 2
 
 
@@ -60,6 +66,57 @@ def review_market(leg: dict, rows: list[dict]) -> dict:
         "n_casas": quote["n_casas"] if quote else None, "exacta": exacta,
         "brecha": round(brecha, 4), "alerta": brecha >= GAP_ALERTA,
     }
+
+
+def tecnico_nuevo(historial: list[int], actual: int | None) -> bool:
+    """True si el equipo lleva 3 partidos o menos, contando este, con tecnico distinto al anterior.
+
+    `historial`: ids de sus tecnicos en partidos previos, del mas reciente al mas viejo, sin nulos. Preferencia del
+    usuario, no regla validada: en 2021-2026 los debuts no mostraron peor rendimiento.
+    """
+    if actual is not None:
+        # Un suplente de un partido (sancion del titular) no hace nuevo al tecnico que ya estaba antes.
+        return any(c != actual for c in historial[:3]) and actual not in historial[3:]
+    return len(set(historial[:3])) > 1
+
+
+def cuota_muy_alta(cuota: float | None, p_ajustada: float) -> bool:
+    """La cuota paga 15% o mas sobre la minima. Baja el acierto, no el ROI (scripts/experiment_factores_voleta.py)."""
+    return cuota is not None and cuota * p_ajustada >= CUOTA_ALTA
+
+
+def corners_over_final(leg: dict, ronda: dict | None) -> bool | None:
+    """Mas corners en las ultimas 3 rondas. None si no se conoce la ronda."""
+    if leg["mercado"] != "corners_total" or leg["seleccion"] != "over":
+        return False
+    return None if ronda is None else ronda["ronda"] >= ronda["total"] - 2
+
+
+def cargar_rondas() -> dict[int, dict]:
+    path = PICKS_LOG_DIR / "rondas_historicas.json"
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {int(fid): {"ronda": v[2], "total": v[3]} for s in data["temporadas"].values() for fid, v in s["fixtures"].items()}
+
+
+def fetch_tecnicos(settings, fixture_id: int) -> dict[int, int]:
+    """Tecnico de cada equipo en el partido, segun la API. Vacio si no esta publicado."""
+    try:
+        r = httpx.get(settings.base_url + f"football/fixtures/{fixture_id}", params={"api_token": settings.api_token, "include": "coaches"}, timeout=40)
+        r.raise_for_status()
+    except httpx.HTTPError:
+        return {}
+    return {c["meta"]["participant_id"]: c["id"] for c in r.json().get("data", {}).get("coaches", []) if (c.get("meta") or {}).get("participant_id")}
+
+
+def historial_tecnicos(conn, team_id: int, kickoff: datetime) -> list[int]:
+    rows = conn.execute(
+        "SELECT c.coach_id FROM fixture_coaches c JOIN fixtures f USING (fixture_id) "
+        "WHERE c.team_id = ? AND f.home_goals IS NOT NULL AND f.starting_at < ? ORDER BY f.starting_at DESC LIMIT 10",
+        [team_id, kickoff],
+    ).fetchall()
+    return [r[0] for r in rows]
 
 
 def longest_gap_days(dates: list[datetime], until: datetime) -> int:
@@ -83,7 +140,10 @@ def fetch_team_finished(settings, team_id: int, start: datetime, until: datetime
         payload = r.json()
         for fx in payload.get("data", []):
             finished = (fx.get("state") or {}).get("short_name") in FINAL_STATES
-            if finished and fx.get("league_id") in SYNCED_LEAGUE_IDS and fx["starting_at"] < f"{until:%Y-%m-%d %H:%M:%S}":
+            # La API filtra por dia: sin el limite inferior, un partido del dia de inicio anterior a esa hora
+            # queda fuera de la consulta a la base y sale como faltante.
+            in_window = f"{start:%Y-%m-%d %H:%M:%S}" <= fx["starting_at"] < f"{until:%Y-%m-%d %H:%M:%S}"
+            if finished and fx.get("league_id") in SYNCED_LEAGUE_IDS and in_window:
                 found[fx["id"]] = f"{fx['starting_at'][:10]} {fx.get('name', '')}"
         if not (payload.get("pagination") or {}).get("has_more"):
             return found
@@ -121,40 +181,74 @@ def main() -> None:
 
     settings = load_settings()
     conn = duckdb.connect(args.db, read_only=True)
+    statuses = fetch_status(settings, args.date, {p["league_id"] for v in voletas for p in v["patas"]})
+    referees = {fid: s["arbitro"] for fid, s in (statuses or {}).items()}
+    card_rows = build_cards_target(conn) if any(p["mercado"] == "cards_total" for v in voletas for p in v["patas"]) else None
     teams: dict[int, dict] = {}
     report, n_mercado, n_datos, n_sin = [], 0, 0, 0
+    rondas = cargar_rondas()
+    perfil = cargar_perfil()
     for voleta in voletas:
         for leg in voleta["patas"]:
             found = conn.execute(
                 "SELECT home_team_id, away_team_id, starting_at FROM fixtures WHERE fixture_id = ?", [leg["fixture_id"]]
             ).fetchall()
             market = review_market(leg, fetch_extra_odds(leg["fixture_id"], 1.0) or [])
-            problems = []
+            arbitro = None
+            if leg["mercado"] == "cards_total":
+                when = found[0][2] if found else datetime.now()
+                arbitro = referee_summary(conn, (referees or {}).get(leg["fixture_id"]), leg.get("league_id"), when, [leg["linea"]], card_rows)
+            problems, dt_nuevo = [], []
             if found:
                 home, away, kickoff = found[0]
+                tecnicos = fetch_tecnicos(settings, leg["fixture_id"])
+                dt_nuevo = [t for t in (home, away) if tecnico_nuevo(historial_tecnicos(conn, t, kickoff), tecnicos.get(t))]
                 for team_id in (home, away):
                     if team_id not in teams:
                         teams[team_id] = review_team(conn, settings, team_id, kickoff)
                     if teams[team_id]["alerta"]:
                         problems.append(teams[team_id])
             alerta_datos = not found or bool(problems)
+            cuota_alta = cuota_muy_alta(market["cuota_mercado"], leg["p_ajustada"])
+            corners_final = corners_over_final(leg, rondas.get(leg["fixture_id"]))
             n_mercado += market["alerta"] is True
             n_sin += market["alerta"] is None
             n_datos += alerta_datos
             report.append({"voleta": voleta["id"], "fixture_id": leg["fixture_id"], "partido": leg["partido"],
                            "texto": leg["texto"], "p_ajustada": leg["p_ajustada"], "cuota_minima": leg.get("cuota_minima"),
-                           **market, "alerta_datos": alerta_datos, "equipos_con_problema": problems})
+                           **market, "p_realista": probabilidad_realista(leg["mercado"], leg["seleccion"], leg.get("p_modelo", leg["p_ajustada"]), market["p_mercado"], perfil),
+                           "arbitro": arbitro, "alerta_datos": alerta_datos, "equipos_con_problema": problems,
+                           "tecnico_nuevo": dt_nuevo, "cuota_alta": cuota_alta, "corners_over_final": corners_final})
 
             brecha = "   s/d" if market["brecha"] is None else f"{market['brecha'] * 100:+5.1f}p"
             p_mkt = "  s/d" if market["p_mercado"] is None else f"{market['p_mercado'] * 100:4.1f}%"
             cuota = "  s/d" if market["cuota_mercado"] is None else f"{market['cuota_mercado']:5.2f}"
             flags = " ".join(f for f, on in (("MERCADO", market["alerta"]), ("DATOS", alerta_datos),
-                                             ("SIN-MERCADO", market["alerta"] is None)) if on)
+                                             ("SIN-MERCADO", market["alerta"] is None), ("TECNICO-NUEVO", bool(dt_nuevo)),
+                                             ("CUOTA-ALTA", cuota_alta), ("CORNERS-FINAL", corners_final is True),
+                                             ("RONDA-SIN-DATO", corners_final is None)) if on)
             print(f"{voleta['id']:8} {leg['partido'][:34]:34} {leg['texto'][:24]:24} aj {leg['p_ajustada'] * 100:4.1f}% "
                   f"mkt {p_mkt} {brecha} cuota {cuota} {flags}")
+            if arbitro:
+                if not arbitro["anunciado"]:
+                    print("    arbitro: sin anunciar o sin consultar")
+                else:
+                    alto = " ARBITRO-ALTO" if arbitro.get("arbitro_alto") else ""
+                    print(f"    arbitro {arbitro['nombre']}: media {arbitro.get('media')} en {arbitro['n']} partidos, liga {arbitro.get('media_liga')}, "
+                          f"bajo la linea {arbitro['lineas'].get(str(leg['linea']))}, tasa {arbitro.get('diferencia_tasa')} sobre la liga{alto}")
             for team in problems:
                 print(f"    equipo {team['team_id']}: faltan {team['faltantes']} | mayor hueco {team['mayor_hueco_dias']} dias {team['detalle']}")
     conn.close()
+
+    # Lo que la voleta tiene segun el mercado, contra lo que su cuota total necesita para no perder.
+    for voleta in voletas:
+        filas = [r for r in report if r["voleta"] == voleta["id"]]
+        if filas and all(r["p_mercado"] and r["cuota_mercado"] for r in filas):
+            p_mercado = float(prod(r["p_mercado"] for r in filas))
+            necesita = 1 / float(prod(r["cuota_mercado"] for r in filas))
+            realista = float(prod(r["p_realista"] for r in filas)) if all(r["p_realista"] for r in filas) else None
+            texto_realista = f" realista {realista * 100:4.1f}%" if realista else ""
+            print(f"{voleta['id']:8} mercado {p_mercado * 100:4.1f}%{texto_realista} necesita {necesita * 100:4.1f}%" + (" NO LLEGA" if p_mercado < necesita else ""))
 
     print(f"\n{len(report)} patas: {n_mercado} con alerta de mercado, {n_datos} con alerta de datos, {n_sin} sin cotizacion para comparar.")
     out = PICKS_LOG_DIR / f"voletas_revision_{args.date}.json"

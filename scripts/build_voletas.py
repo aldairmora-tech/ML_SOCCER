@@ -524,7 +524,13 @@ def main() -> None:
     parser.add_argument("--total-max", type=float, default=3.00)
     parser.add_argument("--max-legs", type=int, default=3)
     parser.add_argument("--voletas-per-league", type=int, default=2)
+    parser.add_argument("--force", action="store_true", help="reemplaza el grupo de control ya guardado de esa fecha")
     args = parser.parse_args()
+
+    # Es el grupo de control de la capa cualitativa: rehacerlo despues con otras cuotas invalidaria la comparacion.
+    out_path = PICKS_LOG_DIR / f"voletas_candidatos_{args.date}.json"
+    if out_path.exists() and not args.force:
+        sys.exit(f"{out_path.name} ya existe y es el grupo de control de ese dia. Usa --force solo si esta mal.")
 
     start = datetime.fromisoformat(args.date)
     dates = [(start + timedelta(days=i)).date().isoformat() for i in range(args.days)]
@@ -659,7 +665,6 @@ def main() -> None:
                         noticias[team] = fetch_team_news(team, p["pais"] or "", client=client)
         out["noticias"] = noticias
 
-    out_path = PICKS_LOG_DIR / f"voletas_candidatos_{args.date}.json"
     out_path.write_text(json.dumps(out, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
 
     print(f"\n{len(partidos)} partidos, {len(all_legs)} patas candidatas, {len(voletas)} voletas preliminares")

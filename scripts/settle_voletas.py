@@ -10,8 +10,13 @@ Si con el tiempo la FINAL no le gana a la PRELIMINAR, la capa cualitativa no
 aporta y hay que decirlo (regla de oro: nada se da por bueno sin varias
 ventanas). El acumulado queda en picks_log/voletas_rendimiento.json.
 
+Las dos versiones se comparan tambien a cuota de cierre, porque la FINAL se liquida con la cuota real y la
+PRELIMINAR con una de referencia: solo el cierre pone a ambas sobre la misma base y cubre las voletas sin cuota real.
+Cada pata quitada o agregada se mide por categoria de motivo, a 1u plana y a cuota de cierre.
+
 Uso:
     python -m scripts.settle_voletas --date 2026-11-02
+    python -m scripts.settle_voletas --date 2026-11-06 --verificar   # antes de publicar, sin consultar la API
 """
 
 from __future__ import annotations
@@ -24,11 +29,42 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ingest.config import load_settings
+from scripts.build_voletas import aggregate, fetch_extra_odds, normalize_quotes
 from scripts.settle_picks import fetch_result
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PICKS_LOG_DIR = REPO_ROOT / "picks_log"
 SUMMARY_PATH = PICKS_LOG_DIR / "voletas_rendimiento.json"
+
+CATEGORIAS = {"bajas", "momento", "calendario", "estilo", "tecnicos", "condiciones", "arbitro",
+              "mercado", "datos", "cuota", "regla_riesgo", "fecha", "otro"}
+
+
+def cuota_cierre_pata(leg: dict, rows: list[dict]) -> dict:
+    """Mediana de cierre de la pata (2 casas o mas) y cuanto mejor o peor fue la cuota jugada."""
+    quotes = normalize_quotes(rows).get((leg["mercado"], leg["seleccion"], leg.get("linea")))
+    agg = aggregate(quotes, 2) if quotes else None
+    if not agg:
+        return {"cierre": None, "clv": None}
+    jugada = leg.get("cuota_jugada")
+    return {"cierre": agg["mediana"], "clv": round(jugada / agg["mediana"] - 1, 4) if jugada else None}
+
+
+def agregar_cierres(voletas: list[dict], descartes: list[dict], results: dict[int, dict | None], odds_cache: dict[int, list] | None = None) -> dict:
+    """Solo con el partido terminado: el endpoint pre-match devuelve la ultima cuota previa al inicio."""
+    clvs = []
+    odds_cache = {} if odds_cache is None else odds_cache
+    for leg in [p for v in voletas for p in v["patas"]] + descartes:
+        fid = leg.get("fixture_id")
+        if not leg.get("mercado") or results.get(fid) is None:
+            continue  # los descartes antiguos solo traen texto, sin mercado ni partido
+        if fid not in odds_cache:
+            odds_cache[fid] = fetch_extra_odds(fid, 0.0) or []
+        leg.update(cuota_cierre_pata(leg, odds_cache[fid]))
+        if leg.get("clv") is not None:
+            clvs.append(leg["clv"])
+    return {"patas_jugadas_con_cierre": len(clvs), "clv_medio": round(sum(clvs) / len(clvs), 4) if clvs else None,
+            "patas_mejor_que_cierre": sum(c > 0 for c in clvs)}
 
 
 def settle_leg(leg: dict, r: dict) -> bool | None:
@@ -91,9 +127,164 @@ def settle_voletas(voletas: list[dict], legs_lookup, results: dict[int, dict | N
                      "profit": round(profit_sum, 3), "roi": round(profit_sum / stake_sum, 4) if stake_sum else None}
 
 
+def clave_pata(leg: dict) -> tuple:
+    return leg.get("fixture_id"), leg.get("mercado"), leg.get("seleccion"), leg.get("linea")
+
+
+def rendimiento_a_cierre(settled: list[dict], legs_lookup) -> dict:
+    """ROI de cada voleta decidida, a 1u y al producto de los cierres de sus patas."""
+    n, ganadas, profit, sin_cierre = 0, 0, 0.0, 0
+    for v in settled:
+        if v["gano"] is None:
+            continue
+        cierres = [legs_lookup(x).get("cierre") for x in v["patas"]]
+        if not all(cierres):
+            sin_cierre += 1
+            continue
+        n += 1
+        ganadas += v["gano"]
+        total = 1.0
+        for c in cierres:
+            total *= c
+        profit += total - 1 if v["gano"] else -1.0
+    return {"voletas": n, "ganadas": ganadas, "sin_cierre": sin_cierre, "profit": round(profit, 3), "roi": round(profit / n, 4) if n else None}
+
+
+def _patas_control(cand: dict | None) -> dict:
+    if not cand:
+        return {}
+    legs = (cand["patas"][i] for v in cand["voletas_preliminares"] for i in v["patas"])
+    return {clave_pata(l): l for l in legs}
+
+
+def _patas_final(final: dict) -> list[dict]:
+    return [p for v in final["voletas"] for p in v["patas"]]
+
+
+def faltantes_registro(cand: dict | None, final: dict) -> list[str]:
+    """Lo que impediria medir la capa cualitativa de ese dia."""
+    if not cand:
+        return ["Falta voletas_candidatos de la fecha: no hay voleta solo del modelo para comparar."]
+    control = _patas_control(cand)
+    finales = {clave_pata(p) for p in _patas_final(final)}
+    descartes = {clave_pata(d) for d in final.get("descartadas", [])}
+    out = []
+    for d in final.get("descartadas", []):
+        if d.get("categoria") not in CATEGORIAS:
+            out.append(f"Descarte sin categoria valida: {d.get('partido')} - {d.get('texto') or d.get('pata')} ({d.get('categoria')})")
+    for k, leg in control.items():
+        if k not in finales and k not in descartes:
+            out.append(f"El modelo la eligio, no esta en la final ni en descartadas: {leg['partido']} - {leg['texto']}")
+    for p in _patas_final(final):
+        if clave_pata(p) not in control and p.get("categoria_cambio") not in CATEGORIAS:
+            out.append(f"Pata agregada sin categoria_cambio valida: {p.get('partido')} - {p.get('texto')}")
+    return out
+
+
+# Factores que ya se midieron contra el mercado sin efecto: bajas y ausentes, XI y rotacion, motivacion y necesidad,
+# fin de temporada, calendario y carga, tecnico nuevo, viaje y altura (experiment_voleta_previa, experiment_xi_jugadores,
+# experiment_factores_voleta, experiment_fin_temporada, experiment_viaje_altitud). Van en la lectura como contexto, con
+# impacto 0. Post-mortem 2026-11-09: las 21 patas a las que estos factores subieron la probabilidad acertaron 62%, contra
+# 75% del resto (108 patas, 02-08/11); un equipo con bajas atras recibe mas goles, no menos.
+FACTORES_SIN_PESO = ("baja", "ausen", "lesion", "sancion", "rotacion", "alinea", "xi", "once", "motivacion",
+                     "necesidad", "descenso", "fin de temporada", "calendario", "carga", "descanso", "tecnico", "entrenador",
+                     "viaje", "altitud", "altura")
+
+
+def _normalizar(texto: str) -> str:
+    import unicodedata
+    plano = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower()
+    return " " + "".join(c if c.isalnum() else " " for c in plano) + " "
+
+
+def _factor_sin_peso(nombre: str) -> bool:
+    n = _normalizar(nombre)
+    return any(f" {clave}" in n for clave in FACTORES_SIN_PESO)
+
+
+def faltas_criterio(cand: dict | None, final: dict) -> list[str]:
+    """Regla del post-mortem 2026-11-09 que la voleta final debe cumplir antes de publicar."""
+    out = []
+    for p in _patas_final(final):
+        for f in p.get("factores") or []:
+            if f.get("impacto") and _factor_sin_peso(f.get("factor", "")):
+                out.append(f"Factor sin peso con impacto {f['impacto']:+}: {p.get('partido')} - {p.get('texto')} ({f.get('factor')}). "
+                           "Ponlo en 0 y recalcula p_ajustada y cuota_minima.")
+    return out
+
+
+def _fila_cambio(accion: str, leg: dict, categoria: str, results: dict[int, dict | None]) -> dict:
+    r = results.get(leg.get("fixture_id"))
+    acierto = None
+    if r is not None and leg.get("mercado"):
+        try:
+            acierto = settle_leg(leg, r)
+        except (KeyError, ValueError):
+            acierto = None
+    cierre = leg.get("cierre")
+    profit = None if acierto is None or not cierre else round(cierre - 1 if acierto else -1.0, 3)
+    return {"accion": accion, "categoria": categoria, "partido": leg.get("partido"), "texto": leg.get("texto"),
+            "motivo": leg.get("motivo"), "acierto": acierto, "cierre": cierre, "profit_a_cierre": profit}
+
+
+def medir_cambios(cand: dict | None, final: dict, results: dict[int, dict | None]) -> list[dict]:
+    """Patas que la capa cualitativa quito o agrego frente a la voleta del modelo."""
+    control = _patas_control(cand)
+    finales = {clave_pata(p) for p in _patas_final(final)}
+    descartes = [d for d in final.get("descartadas", []) if d.get("fixture_id") and d.get("mercado")]
+    rows = [_fila_cambio("quitada", d, d.get("categoria") or "sin_categoria", results) for d in descartes]
+    vistos = {clave_pata(d) for d in descartes}
+    rows += [_fila_cambio("quitada", l, "sin_motivo", results) for k, l in control.items() if k not in finales and k not in vistos]
+    if cand:
+        rows += [_fila_cambio("agregada", p, p.get("categoria_cambio") or "sin_categoria", results)
+                 for p in _patas_final(final) if clave_pata(p) not in control]
+    return rows
+
+
+def resumir_cambios(rows: list[dict]) -> dict:
+    """Aporte = lo que dieron las agregadas menos lo que habrian dado las quitadas.
+    Solo mide las patas con cierre, y *_con_cierre dice cuantas son: la API no cotiza todas las lineas ni UEFA."""
+    out: dict[str, dict] = {}
+    for row in rows:
+        cat = out.setdefault(row["categoria"], {"quitadas": 0, "quitadas_acertaron": 0, "quitadas_con_cierre": 0, "profit_quitadas": 0.0,
+                                                "agregadas": 0, "agregadas_acertaron": 0, "agregadas_con_cierre": 0, "profit_agregadas": 0.0})
+        tipo = "quitadas" if row["accion"] == "quitada" else "agregadas"
+        if row["acierto"] is None:
+            continue
+        cat[tipo] += 1
+        cat[f"{tipo}_acertaron"] += row["acierto"]
+        cat[f"{tipo}_con_cierre"] += row["profit_a_cierre"] is not None
+        cat[f"profit_{tipo}"] = round(cat[f"profit_{tipo}"] + (row["profit_a_cierre"] or 0.0), 3)
+    for cat in out.values():
+        cat["aporte"] = round(cat["profit_agregadas"] - cat["profit_quitadas"], 3)
+    return out
+
+
+def acumular_cambios(por_fecha: dict) -> dict:
+    total: dict[str, dict] = {}
+    for dia in por_fecha.values():
+        for name, cat in dia.get("cambios", {}).items():
+            acc = total.setdefault(name, dict.fromkeys(cat, 0))
+            for k, v in cat.items():
+                acc[k] = round(acc[k] + v, 3)
+    return total
+
+
+def acumular_a_cierre(por_fecha: dict) -> dict:
+    """Solo fechas con ambas versiones: comparar conjuntos de dias distintos no diria nada."""
+    dias = [d for d in por_fecha.values() if d.get("preliminar_a_cierre") and d.get("final_a_cierre")]
+    out = {"fechas_comparables": len(dias)}
+    for k in ("preliminar", "final"):
+        rows = [d[f"{k}_a_cierre"] for d in dias]
+        n, profit = sum(r["voletas"] for r in rows), sum(r["profit"] for r in rows)
+        out[k] = {"voletas": n, "ganadas": sum(r["ganadas"] for r in rows), "profit": round(profit, 3), "roi": round(profit / n, 4) if n else None}
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--date", required=True)
+    parser.add_argument("--verificar", action="store_true", help="revisa que el dia se pueda medir, sin consultar la API")
     args = parser.parse_args()
 
     cand_path = PICKS_LOG_DIR / f"voletas_candidatos_{args.date}.json"
@@ -102,27 +293,51 @@ def main() -> None:
     final = json.loads(final_path.read_text(encoding="utf-8")) if final_path.exists() else None
     if not cand and not final:
         sys.exit(f"No hay voletas para {args.date}")
+    if args.verificar:
+        if not final:
+            sys.exit(f"Falta voletas_{args.date}.json")
+        faltan = faltantes_registro(cand, final) + faltas_criterio(cand, final)
+        for f in faltan:
+            print(f"FALTA: {f}")
+        if faltan:
+            sys.exit(1)
+        print(f"{args.date}: control y motivos completos.")
+        return
 
     fixture_ids = set()
     if cand:
         fixture_ids |= {cand["patas"][i]["fixture_id"] for v in cand["voletas_preliminares"] for i in v["patas"]}
     if final:
         fixture_ids |= {p["fixture_id"] for v in final["voletas"] for p in v["patas"]}
+        fixture_ids |= {p["fixture_id"] for p in final.get("descartadas", []) if p.get("fixture_id")}
     settings = load_settings()
     results = {fid: fetch_result(settings, fid) for fid in sorted(fixture_ids)}
 
     report = {"fecha": args.date}
+    odds_cache: dict[int, list] = {}
     if cand:
+        legs = [{"patas": [cand["patas"][i] for v in cand["voletas_preliminares"] for i in v["patas"]]}]
+        agregar_cierres(legs, [], results, odds_cache)
         s, summary = settle_voletas(cand["voletas_preliminares"], lambda i: cand["patas"][i], results)
-        report["preliminar"] = {"resumen": summary, "voletas": s}
+        report["preliminar"] = {"resumen": summary, "a_cierre": rendimiento_a_cierre(s, lambda i: cand["patas"][i]), "voletas": s}
     if final:
+        descartes = final.get("descartadas", [])
+        cierre = agregar_cierres(final["voletas"], descartes, results, odds_cache)
         s, summary = settle_voletas(final["voletas"], lambda p: p, results)
-        report["final"] = {"resumen": summary, "voletas": s}
+        report["final"] = {"resumen": summary | cierre, "a_cierre": rendimiento_a_cierre(s, lambda p: p), "voletas": s, "descartes_con_cierre": descartes}
+        cambios = medir_cambios(cand, final, results)
+        report["cambios"] = {"detalle": cambios, "por_categoria": resumir_cambios(cambios), "faltantes": faltantes_registro(cand, final)}
 
     (PICKS_LOG_DIR / f"voletas_liquidacion_{args.date}.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     history = json.loads(SUMMARY_PATH.read_text(encoding="utf-8")) if SUMMARY_PATH.exists() else {"por_fecha": {}}
-    history["por_fecha"][args.date] = {k: report[k]["resumen"] for k in ("preliminar", "final") if k in report}
+    dia = {k: report[k]["resumen"] for k in ("preliminar", "final") if k in report}
+    dia |= {f"{k}_a_cierre": report[k]["a_cierre"] for k in ("preliminar", "final") if k in report}
+    if "cambios" in report:
+        dia["cambios"] = report["cambios"]["por_categoria"]
+    history["por_fecha"][args.date] = dia
+    history["acumulado_a_cierre"] = acumular_a_cierre(history["por_fecha"])
+    history["acumulado_cambios"] = acumular_cambios(history["por_fecha"])
     for k in ("preliminar", "final"):
         rows = [d[k] for d in history["por_fecha"].values() if k in d]
         stake = sum(r["stake"] for r in rows)
@@ -137,8 +352,23 @@ def main() -> None:
         if k in report:
             r = report[k]["resumen"]
             print(f"{k.upper():10s} {r['ganadas']}/{r['liquidadas']} ganadas, {r['pendientes']} pendientes, profit {r['profit']:+.2f}u, ROI {r['roi']}")
+            if r.get("patas_jugadas_con_cierre"):
+                print(f"  contra cierre: {r['patas_jugadas_con_cierre']} patas jugadas, media {r['clv_medio']:+.2%}, {r['patas_mejor_que_cierre']} mejor que el cierre")
+            c = report[k]["a_cierre"]
+            print(f"  a cuota de cierre: {c['ganadas']}/{c['voletas']} ganadas, {c['sin_cierre']} sin cierre, profit {c['profit']:+.2f}u, ROI {c['roi']}")
         if f"acumulado_{k}" in history:
             print(f"  acumulado: {history[f'acumulado_{k}']}")
+    if "cambios" in report:
+        for name, cat in sorted(report["cambios"]["por_categoria"].items()):
+            print(f"  {name}: quitadas {cat['quitadas_acertaron']}/{cat['quitadas']} acertaron ({cat['profit_quitadas']:+.2f}u en {cat['quitadas_con_cierre']} con cierre), "
+                  f"agregadas {cat['agregadas_acertaron']}/{cat['agregadas']} ({cat['profit_agregadas']:+.2f}u en {cat['agregadas_con_cierre']}), aporte {cat['aporte']:+.2f}u")
+        for f in report["cambios"]["faltantes"]:
+            print(f"  FALTA: {f}")
+    if "final" in report:
+        sin_cuota = sum(1 for v in report["final"]["voletas"] if v.get("cuota_total") is None)
+        if sin_cuota:
+            print(f"  {sin_cuota} voletas sin cuota real: no entran en el ROI real, solo en el de cierre.")
+    print(f"  acumulado a cierre: {history['acumulado_a_cierre']}")
 
 
 if __name__ == "__main__":
