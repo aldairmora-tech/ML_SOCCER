@@ -111,8 +111,9 @@ def settle_voletas(voletas: list[dict], legs_lookup, results: dict[int, dict | N
             settled.append(out)
             continue
         won += out["gano"]
-        if v.get("cuota_total") is None:
-            # voleta registrada sin la cuota real jugada: cuenta como acierto/fallo, no como profit
+        if v.get("cuota_total") is None or (v["patas"] and isinstance(v["patas"][0], dict) and not es_cuota_real(v)):
+            # voleta sin la cuota real jugada: cuenta como acierto/fallo, no como profit. Las preliminares (patas por indice)
+            # usan su cuota de referencia a proposito: es la comparacion solo-modelo, no ganancia real.
             out["profit"] = None
             settled.append(out)
             continue
@@ -293,6 +294,87 @@ def acumular_cambios(por_fecha: dict) -> dict:
     return total
 
 
+def es_cuota_real(v: dict) -> bool:
+    """La cuota_total la jugo el usuario: registrada con registrar_voleta (jugada=True) o con cuota_jugada en todas las patas.
+    Las voletas del 2026-11-02 traen cuota_total de referencia del script (la de las 2 a.m.), no jugada: no cuentan."""
+    if not v.get("cuota_total") or v.get("jugada") is False:
+        return False
+    patas = [p for p in v.get("patas", []) if isinstance(p, dict)]
+    return v.get("jugada") is True or bool(patas) and all(p.get("cuota_jugada") for p in patas)
+
+
+def clv_voleta(v: dict) -> float | None:
+    """Cuota total registrada contra el producto de los cierres de sus patas. Positivo: se jugo mejor que el cierre."""
+    cierres = [p.get("cierre") for p in v.get("patas", [])]
+    if not es_cuota_real(v) or not cierres or not all(cierres):
+        return None
+    total = 1.0
+    for c in cierres:
+        total *= c
+    return round(float(v["cuota_total"]) / total - 1, 4)
+
+
+# Regla de parada, fijada el 2026-11-11 antes de ver mas datos (el usuario la pidio para no decidir por la ultima semana).
+# Mide la voleta FINAL a cuota de cierre (la seleccion) y la cuota registrada contra el cierre (el precio).
+AVISO_CLV_MIN = 50       # voletas con cuota real: si el CLV medio es <= 0, la cuota no le gana al cierre
+REVISION_1 = 150         # voletas finales a cierre: ROI < 0 y CLV <= 0 o sin datos -> bajar la apuesta a la mitad
+REVISION_2 = 300         # ROI < 0 -> dejar de apostar dinero real y seguir solo midiendo
+NIVEL_IC = 0.90          # evidencia a favor: desde REVISION_1, IC90 del ROI por encima de 0 y CLV medio > 0
+
+
+def semaforo(liquidaciones: list[dict], reps: int = 2000, seed: int = 7) -> dict:
+    """Estado de la regla de parada con todas las liquidaciones guardadas."""
+    import random
+    profits, clvs = [], []
+    for rep in liquidaciones:
+        for v in (rep.get("final") or {}).get("voletas", []):
+            if v.get("gano") is None:
+                continue
+            cierres = [p.get("cierre") for p in v.get("patas", [])]
+            if cierres and all(cierres):
+                total = 1.0
+                for c in cierres:
+                    total *= c
+                profits.append(total - 1 if v["gano"] else -1.0)
+            clv = clv_voleta(v)
+            if clv is not None:
+                clvs.append(clv)
+    n, n_clv = len(profits), len(clvs)
+    roi = sum(profits) / n if n else None
+    clv_medio = sum(clvs) / n_clv if n_clv else None
+    ic = None
+    if n >= 2:
+        rng = random.Random(seed)
+        medias = sorted(sum(rng.choice(profits) for _ in range(n)) / n for _ in range(reps))
+        a = (1 - NIVEL_IC) / 2
+        ic = [round(medias[int(a * reps)], 4), round(medias[int((1 - a) * reps) - 1], 4)]
+    avisos = []
+    if n_clv >= AVISO_CLV_MIN and clv_medio <= 0:
+        avisos.append(f"Con {n_clv} voletas con cuota real, la cuota jugada no le gana al cierre (CLV medio {clv_medio:+.1%}).")
+    if n_clv < AVISO_CLV_MIN:
+        avisos.append(f"Solo {n_clv} voletas con cuota real registrada; hacen falta {AVISO_CLV_MIN} para leer el CLV.")
+    clv_ok = clv_medio is not None and n_clv >= AVISO_CLV_MIN and clv_medio > 0
+    if n >= REVISION_2 and roi < 0:
+        estado = "parar"
+        accion = f"{n} voletas con ROI a cierre {roi:+.1%}: dejar de apostar dinero real y seguir solo midiendo."
+    elif n >= REVISION_1 and roi < 0 and not clv_ok:
+        estado = "bajar"
+        accion = f"{n} voletas con ROI a cierre {roi:+.1%} y sin CLV positivo: bajar la apuesta a la mitad."
+    elif n >= REVISION_1 and ic and ic[0] > 0 and clv_ok:
+        estado = "a_favor"
+        accion = f"{n} voletas, IC90 del ROI [{ic[0]:+.1%}, {ic[1]:+.1%}] sobre 0 y CLV {clv_medio:+.1%}: hay evidencia a favor."
+    elif n >= REVISION_1:
+        estado = "seguir"
+        accion = f"{n} voletas, ROI a cierre {roi:+.1%}: sin motivo para cambiar la apuesta; sigue midiendo hasta {REVISION_2}."
+    else:
+        estado = "falta_muestra"
+        accion = f"{n} de {REVISION_1} voletas finales a cierre: todavia no se decide nada."
+    return {"estado": estado, "accion": accion, "voletas_a_cierre": n, "roi_a_cierre": None if roi is None else round(roi, 4),
+            "ic90_roi": ic, "voletas_con_cuota_real": n_clv, "clv_medio": None if clv_medio is None else round(clv_medio, 4),
+            "voletas_mejor_que_cierre": sum(c > 0 for c in clvs), "avisos": avisos,
+            "regla": {"aviso_clv_min": AVISO_CLV_MIN, "revision_1": REVISION_1, "revision_2": REVISION_2, "nivel_ic": NIVEL_IC}}
+
+
 def acumular_a_cierre(por_fecha: dict) -> dict:
     """Solo fechas con ambas versiones: comparar conjuntos de dias distintos no diria nada."""
     dias = [d for d in por_fecha.values() if d.get("preliminar_a_cierre") and d.get("final_a_cierre")]
@@ -374,6 +456,8 @@ def main() -> None:
             "fechas": len(rows), "voletas": sum(r["liquidadas"] for r in rows), "ganadas": sum(r["ganadas"] for r in rows),
             "stake": stake, "profit": round(profit, 3), "roi": round(profit / stake, 4) if stake else None,
         }
+    liquidaciones = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(PICKS_LOG_DIR.glob("voletas_liquidacion_*.json"))]
+    history["semaforo"] = semaforo(liquidaciones)
     SUMMARY_PATH.write_text(json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8")
 
     for k in ("preliminar", "final"):
@@ -401,6 +485,14 @@ def main() -> None:
         if sin_cuota:
             print(f"  {sin_cuota} voletas sin cuota real: no entran en el ROI real, solo en el de cierre.")
     print(f"  acumulado a cierre: {history['acumulado_a_cierre']}")
+    sem = history["semaforo"]
+    print(f"REGLA DE PARADA [{sem['estado']}]: {sem['accion']}")
+    for a in sem["avisos"]:
+        print(f"  {a}")
+    if "final" in report:
+        sin_registro = [v["id"] for v in report["final"]["voletas"] if v.get("jugada") is None and not v.get("cuota_total")]
+        if sin_registro:
+            print(f"  Sin registro: {', '.join(sin_registro)}. Pide la cuota total o si no se jugaron (registrar_voleta).")
 
 
 if __name__ == "__main__":

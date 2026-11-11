@@ -1,7 +1,7 @@
 import pytest
 
 from scripts.settle_voletas import (acumular_a_cierre, acumular_cambios, faltantes_registro, faltas_criterio, medir_cambios,
-                                    rendimiento_a_cierre, resumir_cambios, roi_por_pata)
+                                    clv_voleta, es_cuota_real, rendimiento_a_cierre, settle_voletas, resumir_cambios, roi_por_pata, semaforo)
 
 
 def _f(nombre, impacto):
@@ -129,3 +129,65 @@ def test_acumulado_a_cierre_solo_usa_dias_con_ambas_versiones():
 def test_acumulado_de_cambios_suma_por_categoria():
     cat = {"quitadas": 1, "profit_quitadas": -1.0, "aporte": 1.0}
     assert acumular_cambios({"a": {"cambios": {"bajas": cat}}, "b": {"cambios": {"bajas": cat}}})["bajas"]["aporte"] == pytest.approx(2.0)
+
+
+def _rep(voletas):
+    return {"final": {"voletas": voletas}}
+
+
+def _vol(gano, cierres=(1.5, 1.4), total=None, jugada=None):
+    v = {"gano": gano, "patas": [{"cierre": c} for c in cierres], "cuota_total": total}
+    if jugada is None and total is not None:
+        jugada = True  # registrada con registrar_voleta
+    if jugada is not None:
+        v["jugada"] = jugada
+    return v
+
+
+def test_clv_voleta_compara_total_con_producto_de_cierres():
+    assert clv_voleta(_vol(True, total=2.31)) == pytest.approx(2.31 / 2.1 - 1, abs=1e-4)
+    assert clv_voleta(_vol(True)) is None
+    assert clv_voleta(_vol(True, total=2.3, jugada=False)) is None
+    assert clv_voleta(_vol(True, cierres=(1.5, None), total=2.3)) is None
+
+
+def test_semaforo_sin_muestra_no_decide():
+    s = semaforo([_rep([_vol(True), _vol(False)])])
+    assert s["estado"] == "falta_muestra" and s["voletas_a_cierre"] == 2
+
+
+def test_semaforo_baja_apuesta_con_roi_negativo_y_sin_clv():
+    s = semaforo([_rep([_vol(False)] * 100 + [_vol(True)] * 60)])  # 160 voletas, ROI (60*1.1 - 100)/160 < 0
+    assert s["estado"] == "bajar"
+
+
+def test_semaforo_para_desde_la_segunda_revision():
+    s = semaforo([_rep([_vol(False)] * 200 + [_vol(True)] * 110)])
+    assert s["estado"] == "parar"
+
+
+def test_semaforo_evidencia_a_favor_pide_roi_y_clv():
+    voletas = [_vol(True, total=2.3)] * 120 + [_vol(False, total=2.3)] * 40  # ROI ~ +57%, CLV +9.5%
+    assert semaforo([_rep(voletas)])["estado"] == "a_favor"
+    sin_clv = [_vol(True)] * 120 + [_vol(False)] * 40
+    assert semaforo([_rep(sin_clv)])["estado"] == "seguir"
+
+
+def test_semaforo_avisa_si_la_cuota_no_le_gana_al_cierre():
+    s = semaforo([_rep([_vol(True, total=2.0)] * 60)])
+    assert any("no le gana al cierre" in a for a in s["avisos"])
+
+
+def test_cuota_de_referencia_sin_registro_no_es_real():
+    # 02/11: cuota_total de referencia del script, patas sin cuota_jugada ni jugada=True
+    ref = {"cuota_total": 2.3, "patas": [{"cierre": 1.5, "cuota": 1.5}, {"cierre": 1.4, "cuota": 1.53}]}
+    assert not es_cuota_real(ref) and clv_voleta(ref) is None
+    por_pata = {"cuota_total": 2.13, "patas": [{"cierre": 1.57, "cuota_jugada": 1.6}, {"cierre": 1.3, "cuota_jugada": 1.33}]}
+    assert es_cuota_real(por_pata) and clv_voleta(por_pata) > 0
+    assert not es_cuota_real({"cuota_total": 2.0, "jugada": False, "patas": []})
+
+
+def test_ganancia_real_ignora_cuota_de_referencia():
+    ref = {"stake": 1.0, "cuota_total": 2.3, "patas": [{"mercado": "goals_total", "seleccion": "under", "linea": 3.5, "fixture_id": 1}]}
+    _, resumen = settle_voletas([ref], lambda p: p, {1: _res(1, 0)})
+    assert resumen["ganadas"] == 1 and resumen["stake"] == 0

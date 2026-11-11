@@ -290,11 +290,31 @@ Al publicar, da el enlace, una tabla breve y los avisos que cambien lo que el us
 repetidos, modelo sin validar, evidencia solo de titulares, patas descartadas por alerta y patas sin cotización. Pide las cuotas
 reales de lo que juegue: sin ellas, ese día no cuenta para la ganancia real.
 
-Cuando el usuario diga qué jugó, regístralo. Pide casa y hora si faltan; no las inventes:
+Cuando el usuario diga qué jugó, regístralo. Basta la cuota total; la casa es 1xbet por defecto (`--casa` si jugó en otra). Si no dice la hora, el
+script guarda la del registro y la marca así (no la inventes). Las cuotas por pata son opcionales. Si dice que no jugó una,
+márcala con `--no-jugo`: no es lo mismo que no haberla registrado.
 
 ```bash
-python -m scripts.registrar_voleta --date <fecha> --voleta <id> --cuotas <una por pata> --casa <casa> --hora <HH:MM> --stake <u> [--total <cuota de la casa>]
+python -m scripts.registrar_voleta --date <fecha> --voleta <id> --total <cuota de la casa> [--casa <casa>] [--hora <HH:MM>] [--stake <u>] [--cuotas <una por pata>]
+python -m scripts.registrar_voleta --date <fecha> --voleta <id> --no-jugo
 ```
+
+Al publicar las voletas del día y al liquidar, corre `python -m scripts.registrar_voleta --pendientes --desde <fecha del simulador>`
+y pide en una línea la cuota total de las que falten, o si no se jugaron. Sin cuota real no hay comparación con el cierre, que
+es la señal más rápida de si la revisión diaria tiene ventaja.
+
+### Regla de parada
+
+Fijada el 11 de noviembre de 2026, a pedido del usuario, antes de ver más datos, para no decidir por la última semana.
+`settle_voletas` la calcula con todas las liquidaciones (`semaforo` en `voletas_rendimiento.json`) y la imprime. Reporta su
+estado cada vez que liquides y no la cambies sin que el usuario lo pida:
+
+- **Aviso de precio:** con 50 voletas o más con cuota real, si la cuota jugada no le gana al cierre en promedio (CLV ≤ 0), dilo.
+- **Revisión 1, 150 voletas finales a cierre:** si el ROI a cierre es negativo y el CLV no es positivo (o no hay 50 con cuota
+  real), bajar la apuesta a la mitad.
+- **Revisión 2, 300 voletas:** si el ROI a cierre sigue negativo, dejar de apostar dinero real y seguir solo midiendo.
+- **Evidencia a favor:** desde 150 voletas, IC90 del ROI a cierre por encima de 0 y CLV positivo. Antes de eso, un buen
+  resultado es ruido posible y se dice así.
 
 Cuando pregunte "cómo nos fue", corre:
 
